@@ -1,5 +1,8 @@
 # BiT Hub changelog
 
+## 0.1.2 - 2026-12-30
+- Logo now has a transparent background instead of a white box.
+
 ## 0.1.1 - 2026-12-30
 - Changing "Who is editing" now asks for confirmation, so the wrong name cannot be picked by accident.
 

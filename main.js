@@ -100,7 +100,7 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 980, minHeight: 640,
     backgroundColor: '#0e0f11', title: 'BiT Hub', autoHideMenuBar: true,
-    icon: path.join(__dirname, 'branding', 'TempLogo.jpg'),
+    icon: path.join(__dirname, 'branding', 'BiTLogo.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
   });
   win.loadFile(path.join(__dirname, 'app', 'index.html'), SHOT ? { hash: SHOT.split('=')[1].split(',')[1] || '' } : undefined);

@@ -23,7 +23,7 @@ body { background: var(--case-lo); color: var(--ink); font: 14px/1.5 var(--sans)
 .side { background: linear-gradient(180deg, var(--case-hi), var(--case) 30%, var(--case-lo)); border-right: 1px solid #000;
   display: flex; flex-direction: column; padding: 18px 14px; }
 .brand { text-align: center; }
-.brand img { width: 132px; height: 132px; object-fit: cover; border-radius: 8px; background: #fff; display: block; margin: 0 auto 10px; }
+.brand img { width: 168px; height: auto; display: block; margin: 0 auto 12px; filter: drop-shadow(0 0 14px rgba(61,255,98,.22)); }
 .wordmark { font: 700 22px/1 var(--mono); letter-spacing: 4px; color: var(--phos);
   text-shadow: 0 0 6px var(--phos-dim), 0 0 18px rgba(61,255,98,.35); }
 nav { margin-top: 26px; display: grid; gap: 6px; }
