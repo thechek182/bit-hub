@@ -79,6 +79,18 @@ ipcMain.handle('hub:setUser', async (e, user) => {
   }
   s.user = user; writeSettings(s); return { ok: true };
 });
+function newer(a, b) { // is version a newer than b
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+// Development copy: a new version is whatever is now in this folder. The installed copy will check Cloudflare instead.
+ipcMain.handle('hub:checkUpdate', () => {
+  const onDisk = readJson(path.join(__dirname, 'package.json'));
+  const available = onDisk && onDisk.version ? onDisk.version : app.getVersion();
+  return { current: app.getVersion(), available, newer: newer(available, app.getVersion()) };
+});
+ipcMain.handle('hub:restart', () => { app.relaunch(); app.exit(0); });
 ipcMain.handle('hub:chooseProjectsDir', async () => {
   const r = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'], title: 'Where should BiT Hub keep projects?' });
   if (r.canceled || !r.filePaths[0]) return { ok: false };

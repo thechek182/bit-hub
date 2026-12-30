@@ -1,5 +1,9 @@
 # BiT Hub changelog
 
+## 0.1.3 - 2026-12-30
+- "Check for new version" under the version number. When a newer version is in place it offers "Restart now", so the start file is only needed the first time.
+- The hub also checks quietly whenever its window is clicked back into.
+
 ## 0.1.2 - 2026-12-30
 - Logo now has a transparent background instead of a white box.
 

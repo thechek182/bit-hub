@@ -81,3 +81,8 @@ td.name { font-weight: 600; }
 .tube::-webkit-scrollbar-track { background: transparent; }
 .tube::-webkit-scrollbar-thumb { background: #2a312d; border-radius: 6px; border: 3px solid var(--glass); }
 .tube::-webkit-scrollbar-thumb:hover { background: var(--phos-dim); }
+
+.ver button.link { display: block; margin: 6px auto 0; font-family: var(--sans); }
+.upd { margin-top: 8px; font-family: var(--sans); font-size: 12px; color: var(--mute); }
+.upd .ready { color: var(--phos); font-weight: 600; margin-bottom: 6px; }
+.upd button { width: 100%; padding: 8px; }
