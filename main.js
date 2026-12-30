@@ -1,5 +1,5 @@
 // BiT Hub - app shell (main process)
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -118,6 +118,70 @@ ipcMain.handle('hub:chooseProjectsDir', async () => {
   if (r.canceled || !r.filePaths[0]) return { ok: false };
   const s = readSettings(); s.projectsDir = r.filePaths[0]; writeSettings(s); return { ok: true };
 });
+// Crew: who is connected and the shared thread. Talks to the BiT Hub Crew service on Cloudflare.
+function crewUrl() {
+  const c = readJson(path.join(__dirname, 'app', 'crew-config.json'));
+  return c && typeof c.url === 'string' && c.url.startsWith('https://') ? c.url.replace(/\/$/, '') : null;
+}
+function devCrewUrl() { return app.isPackaged ? null : (process.env.BITHUB_CREW_URL || null); } // testing only
+function savePass(s, pass) {
+  if (safeStorage.isEncryptionAvailable()) s.crewPass = { enc: safeStorage.encryptString(pass).toString('base64') };
+  else s.crewPass = { plain: pass };
+}
+function loadPass(s) {
+  try {
+    if (s.crewPass && s.crewPass.enc) return safeStorage.decryptString(Buffer.from(s.crewPass.enc, 'base64'));
+    if (s.crewPass && s.crewPass.plain) return s.crewPass.plain;
+  } catch (e) { /* unreadable: treat as not set */ }
+  return null;
+}
+async function crewCall(route, body, pass) {
+  const url = devCrewUrl() || crewUrl();
+  if (!url) return { ok: false, error: 'Crew is not set up yet.' };
+  try {
+    const res = await fetch(url + route, {
+      method: 'POST', signal: AbortSignal.timeout(8000),
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pass },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) return { ok: false, code: 401, error: 'That pass was not recognised.' };
+    if (!res.ok) return { ok: false, code: res.status, error: data.error || ('The crew service answered ' + res.status + '.') };
+    return Object.assign({ ok: true }, data);
+  } catch (e) {
+    return { ok: false, code: 0, error: 'Could not reach the crew service. Check the internet connection.' };
+  }
+}
+const capName = (n) => n ? n.charAt(0).toUpperCase() + n.slice(1) : '';
+ipcMain.handle('crew:status', () => {
+  const s = readSettings();
+  return { configured: !!(devCrewUrl() || crewUrl()), hasPass: !!loadPass(s), user: s.user };
+});
+ipcMain.handle('crew:setPass', async (e, raw) => {
+  const s = readSettings();
+  if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
+  const pass = String(raw || '').trim();
+  if (pass.length < 16) return { ok: false, error: 'That does not look like a crew pass.' };
+  const r = await crewCall('/sync', { version: app.getVersion(), since: 0 }, pass);
+  if (!r.ok) return { ok: false, error: r.error };
+  if (r.me !== s.user) return { ok: false, error: 'That pass belongs to ' + capName(r.me) + ', but this PC is set to ' + capName(s.user) + '.' };
+  savePass(s, pass); writeSettings(s);
+  return { ok: true };
+});
+ipcMain.handle('crew:forgetPass', () => { const s = readSettings(); delete s.crewPass; writeSettings(s); return { ok: true }; });
+ipcMain.handle('crew:sync', async (e, since) => {
+  const s = readSettings(); const pass = loadPass(s);
+  if (!pass) return { ok: false, code: 'nopass', error: 'No crew pass on this PC.' };
+  const r = await crewCall('/sync', { version: app.getVersion(), since: Number(since) || 0 }, pass);
+  if (r.ok && r.me !== s.user) return { ok: false, code: 'mismatch', error: 'The crew pass on this PC belongs to ' + capName(r.me) + ', but "Who is editing" is set to ' + capName(s.user) + '.' };
+  return r;
+});
+ipcMain.handle('crew:send', async (e, text) => {
+  const s = readSettings(); const pass = loadPass(s);
+  if (!pass) return { ok: false, error: 'No crew pass on this PC.' };
+  return crewCall('/send', { text: String(text || '') }, pass);
+});
+
 ipcMain.handle('projects:list', () => listProjects());
 ipcMain.handle('projects:create', (e, name) => createProject(name));
 ipcMain.handle('projects:open', (e, folder) => {

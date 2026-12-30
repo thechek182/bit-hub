@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.3.0 - 2026-12-30
+- New Crew tab. Shows who is connected, when each of us was last seen and which version each PC is on.
+- Shared message thread for the three of us. New messages arrive within a few seconds.
+- Each person connects once with a personal crew pass. A pass only works for the person it belongs to.
+
 ## 0.2.0 - 2026-12-30
 - BiT Hub can now be installed. One setup file, a Start menu entry and a desktop shortcut.
 - Installed copies update themselves: they check for a new version on launch, download it in the background and offer "Restart now".

@@ -16,6 +16,7 @@
     <nav>
       <button class="nav on" data-view="projects">Projects</button>
       <button class="nav" data-view="tools">Tools</button>
+      <button class="nav" data-view="crew">Crew<span class="dot" id="crewDot"></span></button>
       <button class="nav" data-view="changelog">Changelog</button>
     </nav>
     <div class="who">
@@ -42,6 +43,21 @@
     <section id="view-tools" class="view">
       <header><h1>Tools</h1><div class="where" id="toolCount"></div></header>
       <div id="toolList"></div>
+    </section>
+
+    <section id="view-crew" class="view">
+      <header><h1>Crew</h1><div class="where" id="crewState"></div></header>
+      <div id="crewSetup"></div>
+      <div id="crewMain" hidden>
+        <div id="crewPeople"></div>
+        <h2>Messages</h2>
+        <div id="crewThread" class="thread"></div>
+        <form id="crewForm" class="say">
+          <input id="crewText" type="text" maxlength="1000" placeholder="Message the crew" autocomplete="off">
+          <button type="submit">Send</button>
+        </form>
+        <div class="msg" id="crewMsg"></div>
+      </div>
     </section>
 
     <section id="view-changelog" class="view">

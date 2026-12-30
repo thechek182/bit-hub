@@ -110,7 +110,103 @@
   window.addEventListener('focus', () => checkUpdate(true));
   setTimeout(() => checkUpdate(true), 5000);
 
+  // ---- Crew ----
+  const crew = { since: 0, ready: false, timer: null, me: null, names: {} };
+  const ago = (ms) => {
+    const m = Math.round(ms / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    const h = Math.round(m / 60);
+    if (h < 24) return h + (h === 1 ? ' hour ago' : ' hours ago');
+    const d = Math.round(h / 24);
+    return d + (d === 1 ? ' day ago' : ' days ago');
+  };
+  function crewPeople(people, now) {
+    const box = $('crewPeople'); box.innerHTML = '';
+    const table = el('table'); const head = el('tr');
+    ['Who', 'Status', 'Last seen', 'Version'].forEach(t => head.appendChild(el('th', null, t)));
+    table.appendChild(head);
+    people.forEach(p => {
+      const online = p.lastSeen && (now - p.lastSeen) < 75000;
+      const tr = el('tr');
+      tr.appendChild(el('td', 'name', cap(p.name) + (p.name === crew.me ? ' (you)' : '')));
+      const st = el('td'); st.appendChild(el('span', 'pill ' + (online ? 'on' : 'off'), online ? 'Connected' : (p.lastSeen ? 'Away' : 'Never connected'))); tr.appendChild(st);
+      tr.appendChild(el('td', null, online ? 'Now' : (p.lastSeen ? ago(now - p.lastSeen) : 'Not yet')));
+      tr.appendChild(el('td', null, p.version ? 'v' + p.version : 'Unknown'));
+      table.appendChild(tr);
+    });
+    box.appendChild(table);
+  }
+  function crewAdd(messages) {
+    const box = $('crewThread');
+    const empty = box.querySelector('.empty'); if (empty && messages.length) empty.remove();
+    let fromOthers = false;
+    messages.forEach(m => {
+      if (m.id <= crew.since) return;
+      crew.since = m.id;
+      const row = el('div', 'line' + (m.from === crew.me ? ' mine' : ''));
+      const meta = el('div', 'meta');
+      meta.appendChild(el('span', 'from', cap(m.from)));
+      meta.appendChild(el('span', 'at', new Date(m.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })));
+      row.appendChild(meta); row.appendChild(el('div', 'text', m.text));
+      box.appendChild(row);
+      if (m.from !== crew.me) fromOthers = true;
+    });
+    if (messages.length) box.scrollTop = box.scrollHeight;
+    return fromOthers;
+  }
+  async function crewTick() {
+    clearTimeout(crew.timer);
+    const first = !crew.ready;
+    const r = await window.hub.crewSync(crew.since);
+    if (r.ok) {
+      crew.me = r.me;
+      $('crewSetup').innerHTML = ''; $('crewMain').hidden = false;
+      $('crewState').textContent = 'Connected as ' + cap(r.me);
+      crewPeople(r.people, r.now);
+      if (first && !r.messages.length) { $('crewThread').innerHTML = ''; $('crewThread').appendChild(el('div', 'empty', 'No messages yet.')); }
+      const others = crewAdd(r.messages);
+      if (others && !first && !$('view-crew').classList.contains('on')) $('crewDot').classList.add('show');
+      crew.ready = true;
+    } else if (r.code === 'nopass' || r.code === 401 || r.code === 'mismatch') {
+      crew.ready = false; crewSetup(r.code === 'nopass' ? '' : r.error); return;
+    } else {
+      $('crewState').textContent = r.error;
+    }
+    crew.timer = setTimeout(crewTick, document.hasFocus() ? 6000 : 30000);
+  }
+  async function crewSetup(message) {
+    clearTimeout(crew.timer);
+    const st = await window.hub.crewStatus();
+    const box = $('crewSetup'); box.innerHTML = ''; $('crewMain').hidden = true; $('crewState').textContent = '';
+    if (!st.configured) { box.appendChild(el('div', 'empty', 'Crew is not set up yet.')); return; }
+    if (st.hasPass && !message) { crewTick(); return; }
+    const form = el('form', 'new');
+    const input = el('input'); input.type = 'password'; input.placeholder = 'Paste your crew pass'; input.autocomplete = 'off';
+    const btn = el('button', null, 'Connect'); btn.type = 'submit';
+    const msg = el('span', 'msg', message || '');
+    form.appendChild(input); form.appendChild(btn); form.appendChild(msg);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); msg.textContent = 'Checking...';
+      const r = await window.hub.crewSetPass(input.value);
+      if (r.ok) { crew.since = 0; crew.ready = false; $('crewThread').innerHTML = ''; crewTick(); } else msg.textContent = r.error;
+    });
+    box.appendChild(el('div', 'hint', 'Each of us has a personal crew pass. Trevor sends you yours. It is entered once on this PC.'));
+    box.appendChild(form);
+  }
+  $('crewForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = $('crewText').value.trim(); if (!text) return;
+    $('crewMsg').textContent = '';
+    const r = await window.hub.crewSend(text);
+    if (r.ok) { $('crewText').value = ''; crewAdd([r.message]); } else $('crewMsg').textContent = r.error;
+  });
+  document.querySelectorAll('.nav').forEach(n => n.addEventListener('click', () => { if (n.dataset.view === 'crew') $('crewDot').classList.remove('show'); }));
+  window.addEventListener('focus', () => { if (crew.ready) crewTick(); });
+  $('user').addEventListener('change', () => setTimeout(() => crewSetup(''), 500));
+  crewSetup('');
+
   const start = location.hash.replace('#', '');
-  if (['projects', 'tools', 'changelog'].includes(start)) show(start);
+  if (['projects', 'tools', 'crew', 'changelog'].includes(start)) show(start);
   loadInfo(); loadProjects(); loadTools(); loadChangelog();
 })();

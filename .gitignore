@@ -2,3 +2,6 @@ node_modules/
 dist/
 *.log
 publish-keys.json
+crew-passes.json
+crew/.wrangler/
+crew/.dev.vars
