@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "stages": ["Understand the footage", "Shape the video", "Sound", "Look", "Publish"],
+  "tools": [
+    {"id": "transcriber", "name": "Transcriber", "stage": "Understand the footage", "job": "Words, speaker and timestamps. Learns how each of us talks.", "status": "planned"},
+    {"id": "watcher", "name": "Watcher", "stage": "Understand the footage", "job": "A timestamped log of what is happening on screen.", "status": "planned"},
+    {"id": "listener", "name": "Listener", "stage": "Understand the footage", "job": "Laughs, dead air, volume spikes and swears.", "status": "planned"},
+    {"id": "marker", "name": "Marker", "stage": "Understand the footage", "job": "A hotkey while recording that drops notes.", "status": "planned"},
+    {"id": "cutter", "name": "Cutter", "stage": "Shape the video", "job": "Start, stop, keep what is between.", "status": "planned"},
+    {"id": "picker", "name": "Picker", "stage": "Shape the video", "job": "Proposes which moments make the video. We keep or kill.", "status": "planned"},
+    {"id": "wish-list", "name": "Wish List", "stage": "Shape the video", "job": "Lists the assets each joke needs before overlays go on.", "status": "planned"},
+    {"id": "assembler", "name": "Assembler", "stage": "Shape the video", "job": "Renders the edit plan into one finished file.", "status": "planned"},
+    {"id": "leveler", "name": "Leveler", "stage": "Sound", "job": "Balances audio across clips and voices.", "status": "planned"},
+    {"id": "cue-creator", "name": "Cue Creator", "stage": "Sound", "job": "Sound effects placed by rule, remembered and grouped.", "status": "planned"},
+    {"id": "music-bed", "name": "Music Bed", "stage": "Sound", "job": "Adds music and lowers it under speech.", "status": "planned"},
+    {"id": "text-tool", "name": "Text Tool", "stage": "Look", "job": "On-screen text in our saved styles.", "status": "planned"},
+    {"id": "overlay-maker", "name": "Overlay Maker", "stage": "Look", "job": "Build an overlay once, place it by spoken line.", "status": "planned"},
+    {"id": "asset-maker", "name": "Asset Maker", "stage": "Look", "job": "Create, view, edit and organise reusable assets as recipes.", "status": "planned"},
+    {"id": "colour-tone", "name": "Colour and Tone", "stage": "Look", "job": "Hue, colour and filter presets.", "status": "planned"},
+    {"id": "captioner", "name": "Captioner", "stage": "Look", "job": "Styled captions from the transcript.", "status": "planned"},
+    {"id": "reframer", "name": "Reframer", "stage": "Publish", "job": "Turns a widescreen cut into vertical.", "status": "planned"},
+    {"id": "thumbnail-maker", "name": "Thumbnail Maker", "stage": "Publish", "job": "Pulls frames and applies our template.", "status": "planned"},
+    {"id": "title-writer", "name": "Title Writer", "stage": "Publish", "job": "Drafts titles and descriptions in our voice.", "status": "planned"}
+  ]
+}

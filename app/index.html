@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+<title>BiT Hub</title>
+<link rel="stylesheet" href="hub.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <img src="../branding/TempLogo.jpg" alt="BiT Stuff">
+      <div class="wordmark">BiT HUB</div>
+    </div>
+    <nav>
+      <button class="nav on" data-view="projects">Projects</button>
+      <button class="nav" data-view="tools">Tools</button>
+      <button class="nav" data-view="changelog">Changelog</button>
+    </nav>
+    <div class="who">
+      <label for="user">Who is editing</label>
+      <select id="user"></select>
+      <div class="ver" id="ver"></div>
+    </div>
+  </aside>
+
+  <main class="tube">
+    <section id="view-projects" class="view on">
+      <header>
+        <h1>Projects</h1>
+        <div class="where"><span id="dir"></span> <button class="link" id="changeDir">Change</button></div>
+      </header>
+      <form id="newProject" class="new">
+        <input id="newName" type="text" maxlength="80" placeholder="Name of the new video" autocomplete="off">
+        <button type="submit">New project</button>
+        <span class="msg" id="newMsg"></span>
+      </form>
+      <div id="projectList"></div>
+    </section>
+
+    <section id="view-tools" class="view">
+      <header><h1>Tools</h1><div class="where" id="toolCount"></div></header>
+      <div id="toolList"></div>
+    </section>
+
+    <section id="view-changelog" class="view">
+      <header><h1>Changelog</h1></header>
+      <div id="changelog" class="log"></div>
+    </section>
+  </main>
+</div>
+<script src="hub.js"></script>
+</body>
+</html>
