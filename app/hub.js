@@ -21,7 +21,7 @@
     sel.value = info.user || '';
     sel.classList.toggle('unset', !info.user);
   }
-  $('user').addEventListener('change', async (e) => { if (e.target.value) { await window.hub.setUser(e.target.value); loadInfo(); } });
+  $('user').addEventListener('change', async (e) => { if (e.target.value) await window.hub.setUser(e.target.value); loadInfo(); });
   $('changeDir').addEventListener('click', async () => { const r = await window.hub.chooseProjectsDir(); if (r.ok) { loadInfo(); loadProjects(); } });
 
   async function loadProjects() {

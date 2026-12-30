@@ -65,9 +65,19 @@ ipcMain.handle('hub:info', () => {
   const s = readSettings();
   return { version: app.getVersion(), projectsDir: s.projectsDir, user: s.user, people: PEOPLE };
 });
-ipcMain.handle('hub:setUser', (e, user) => {
+ipcMain.handle('hub:setUser', async (e, user) => {
   if (!PEOPLE.includes(user)) return { ok: false };
-  const s = readSettings(); s.user = user; writeSettings(s); return { ok: true };
+  const s = readSettings();
+  if (s.user && s.user !== user) {
+    const cap = (n) => n.charAt(0).toUpperCase() + n.slice(1);
+    const r = await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender), {
+      type: 'question', buttons: ['Keep ' + cap(s.user), 'Switch to ' + cap(user)], defaultId: 0, cancelId: 0,
+      title: 'Change who is editing', message: 'This PC is set to ' + cap(s.user) + '.',
+      detail: 'Everything saved from now on would be tagged as ' + cap(user) + '. Switch?'
+    });
+    if (r.response !== 1) return { ok: false };
+  }
+  s.user = user; writeSettings(s); return { ok: true };
 });
 ipcMain.handle('hub:chooseProjectsDir', async () => {
   const r = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'], title: 'Where should BiT Hub keep projects?' });
