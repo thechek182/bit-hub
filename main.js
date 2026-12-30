@@ -84,13 +84,35 @@ function newer(a, b) { // is version a newer than b
   for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
   return false;
 }
-// Development copy: a new version is whatever is now in this folder. The installed copy will check Cloudflare instead.
-ipcMain.handle('hub:checkUpdate', () => {
-  const onDisk = readJson(path.join(__dirname, 'package.json'));
-  const available = onDisk && onDisk.version ? onDisk.version : app.getVersion();
-  return { current: app.getVersion(), available, newer: newer(available, app.getVersion()) };
+// Updates. Installed copy: checks Cloudflare, downloads in the background, installs on restart.
+// Development copy (run from the folder): a new version is whatever is now in the folder.
+const upd = { available: null, state: 'idle', error: null };
+let autoUpdater = null;
+if (app.isPackaged) {
+  autoUpdater = require('electron-updater').autoUpdater;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-available', (i) => { upd.available = i.version; upd.state = 'downloading'; upd.error = null; });
+  autoUpdater.on('update-not-available', () => { upd.state = 'idle'; upd.error = null; });
+  autoUpdater.on('update-downloaded', (i) => { upd.available = i.version; upd.state = 'ready'; });
+  autoUpdater.on('error', (e) => { upd.state = 'idle'; upd.error = String(e && e.message ? e.message : e).split('\n')[0]; });
+}
+ipcMain.handle('hub:checkUpdate', async (e, fresh) => {
+  const current = app.getVersion();
+  if (!autoUpdater) {
+    const onDisk = readJson(path.join(__dirname, 'package.json'));
+    const available = onDisk && onDisk.version ? onDisk.version : current;
+    const isNewer = newer(available, current);
+    return { current, available, newer: isNewer, state: isNewer ? 'ready' : 'idle', error: null };
+  }
+  if (fresh && upd.state === 'idle') { try { await autoUpdater.checkForUpdates(); } catch (err) { /* reported through the error event */ } }
+  const available = upd.available || current;
+  return { current, available, newer: newer(available, current), state: upd.state, error: upd.error };
 });
-ipcMain.handle('hub:restart', () => { app.relaunch(); app.exit(0); });
+ipcMain.handle('hub:restart', () => {
+  if (autoUpdater && upd.state === 'ready') autoUpdater.quitAndInstall(true, true);
+  else { app.relaunch(); app.exit(0); }
+});
 ipcMain.handle('hub:chooseProjectsDir', async () => {
   const r = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'], title: 'Where should BiT Hub keep projects?' });
   if (r.canceled || !r.filePaths[0]) return { ok: false };
@@ -125,5 +147,8 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(createWindow);
+app.whenReady().then(() => {
+  createWindow();
+  if (autoUpdater) autoUpdater.checkForUpdates().catch(() => {});
+});
 app.on('window-all-closed', () => app.quit());

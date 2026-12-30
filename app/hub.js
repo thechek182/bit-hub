@@ -87,22 +87,28 @@
     if (!box.children.length) box.appendChild(el('div', 'empty', 'No changelog found.'));
   }
 
+  let updTimer = null;
   async function checkUpdate(quiet) {
-    const r = await window.hub.checkUpdate();
+    const r = await window.hub.checkUpdate(!quiet);
     const box = $('upd');
     box.innerHTML = '';
-    if (r.newer) {
+    clearTimeout(updTimer);
+    if (r.newer && r.state === 'ready') {
       box.appendChild(el('div', 'ready', 'v' + r.available + ' is ready'));
       const b = el('button', null, 'Restart now');
       b.addEventListener('click', () => window.hub.restart());
       box.appendChild(b);
+    } else if (r.state === 'downloading') {
+      box.appendChild(el('div', 'ready', 'Downloading v' + r.available + '...'));
+      updTimer = setTimeout(() => checkUpdate(true), 3000);
     } else if (!quiet) {
-      box.appendChild(el('div', null, 'You have the latest version.'));
-      setTimeout(() => { if (!box.querySelector('button')) box.innerHTML = ''; }, 4000);
+      box.appendChild(el('div', null, r.error ? 'Could not check: ' + r.error : 'You have the latest version.'));
+      updTimer = setTimeout(() => { box.innerHTML = ''; }, 6000);
     }
   }
   $('check').addEventListener('click', () => checkUpdate(false));
   window.addEventListener('focus', () => checkUpdate(true));
+  setTimeout(() => checkUpdate(true), 5000);
 
   const start = location.hash.replace('#', '');
   if (['projects', 'tools', 'changelog'].includes(start)) show(start);

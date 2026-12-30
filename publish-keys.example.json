@@ -1,0 +1,6 @@
+{
+  "accountId": "paste your Cloudflare Account ID here",
+  "accessKeyId": "paste the Access Key ID here",
+  "secretAccessKey": "paste the Secret Access Key here",
+  "bucket": "bit-hub-updates"
+}

@@ -6,7 +6,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist node_modules\electron (
+if not exist node_modules\electron\dist\electron.exe (
   echo First run: downloading what BiT Hub needs. This takes a few minutes.
   call npm install
   if errorlevel 1 (
@@ -15,5 +15,6 @@ if not exist node_modules\electron (
     exit /b 1
   )
 )
-call npm start
-if errorlevel 1 pause
+rem Start BiT Hub on its own so this window can close.
+start "" "node_modules\electron\dist\electron.exe" .
+exit /b 0

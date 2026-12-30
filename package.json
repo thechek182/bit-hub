@@ -1,14 +1,63 @@
 {
   "name": "bit-hub",
   "productName": "BiT Hub",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "BiT Hub - one app, many small video tools.",
   "main": "main.js",
   "private": true,
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --publish never",
+    "publish": "node scripts/publish.js"
   },
   "devDependencies": {
-    "electron": "45.8.3"
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0",
+    "@aws-sdk/client-s3": "3.1200.0"
+  },
+  "author": "BiT Stuff",
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "build": {
+    "appId": "com.bitstuff.bithub",
+    "productName": "BiT Hub",
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "tools/**/*",
+      "branding/BiTLogo.png",
+      "CHANGELOG.md",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "BiT-Hub-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "BiT Hub"
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://pub-37d682fd3509416d8b80ee555e847efa.r2.dev"
+      }
+    ]
   }
 }

@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('hub', {
   info: () => ipcRenderer.invoke('hub:info'),
   setUser: (u) => ipcRenderer.invoke('hub:setUser', u),
-  checkUpdate: () => ipcRenderer.invoke('hub:checkUpdate'),
+  checkUpdate: (fresh) => ipcRenderer.invoke('hub:checkUpdate', !!fresh),
   restart: () => ipcRenderer.invoke('hub:restart'),
   chooseProjectsDir: () => ipcRenderer.invoke('hub:chooseProjectsDir'),
   listProjects: () => ipcRenderer.invoke('projects:list'),

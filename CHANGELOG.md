@@ -1,5 +1,11 @@
 # BiT Hub changelog
 
+## 0.2.0 - 2026-12-30
+- BiT Hub can now be installed. One setup file, a Start menu entry and a desktop shortcut.
+- Installed copies update themselves: they check for a new version on launch, download it in the background and offer "Restart now".
+- Publishing a version is one file for Trevor to run: "Publish BiT Hub.bat".
+- The start file no longer leaves a black window open behind the hub.
+
 ## 0.1.3 - 2026-12-30
 - "Check for new version" under the version number. When a newer version is in place it offers "Restart now", so the start file is only needed the first time.
 - The hub also checks quietly whenever its window is clicked back into.
