@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.2.0"
+ENGINE_VERSION = "0.3.0"
 SR = 16000
 
 
@@ -148,6 +148,39 @@ def cmd_sample(a):
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
         w.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
     say("sample", out=a.out, seconds=round(len(audio) / SR, 2))
+
+
+def copy_track(path, track, out):
+    """Copy one audio track into its own file, untouched, so it can be played alone."""
+    import av
+    src = av.open(path)
+    st = list(src.streams.audio)[track]
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    tmp = out + ".part"
+    dst = av.open(tmp, "w", format="mp4")
+    try:
+        o = dst.add_stream_from_template(st)
+    except AttributeError:
+        o = dst.add_stream(template=st)
+    for packet in src.demux(st):
+        if packet.dts is None:
+            continue
+        packet.stream = o
+        dst.mux(packet)
+    dst.close(); src.close()
+    os.replace(tmp, out)
+
+
+def cmd_voices(a):
+    done = {}
+    for part in a.tracks.split(","):
+        idx = int(part)
+        out = os.path.join(a.outdir, "voice-%d.m4a" % idx)
+        if not os.path.exists(out):
+            say("stage", text="Preparing track %d so it can be played alone" % (idx + 1))
+            copy_track(a.input, idx, out)
+        done[str(idx)] = out
+    say("voices", files=done)
 
 
 # ---------- cleaning up what the model returns ----------
@@ -330,6 +363,7 @@ def main():
     s = sub.add_parser("probe"); s.add_argument("--input", required=True)
     s = sub.add_parser("sample"); s.add_argument("--input", required=True); s.add_argument("--track", type=int, required=True)
     s.add_argument("--start", type=float, default=0.0); s.add_argument("--duration", type=float, default=6.0); s.add_argument("--out", required=True)
+    s = sub.add_parser("voices"); s.add_argument("--input", required=True); s.add_argument("--tracks", required=True); s.add_argument("--outdir", required=True)
     s = sub.add_parser("transcribe"); s.add_argument("--input", required=True); s.add_argument("--tracks", required=True)
     s.add_argument("--out", required=True); s.add_argument("--model", default="small.en"); s.add_argument("--vocab", default="")
     s.add_argument("--corrections", default=""); s.add_argument("--start", type=float, default=0.0)
@@ -337,7 +371,7 @@ def main():
     a = p.parse_args()
     add_gpu_libraries()
     try:
-        {"check": cmd_check, "probe": cmd_probe, "sample": cmd_sample, "transcribe": cmd_transcribe}[a.cmd](a)
+        {"check": cmd_check, "probe": cmd_probe, "sample": cmd_sample, "transcribe": cmd_transcribe, "voices": cmd_voices}[a.cmd](a)
     except SystemExit:
         raise
     except Exception as e:

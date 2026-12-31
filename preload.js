@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('hub', {
     run: (o) => ipcRenderer.invoke('mumble:run', o),
     cancel: () => ipcRenderer.invoke('mumble:cancel'),
     load: (folder) => ipcRenderer.invoke('mumble:load', folder),
+    voices: (folder) => ipcRenderer.invoke('mumble:voices', folder),
     editLine: (o) => ipcRenderer.invoke('mumble:editLine', o),
     confirmLine: (o) => ipcRenderer.invoke('mumble:confirmLine', o),
     toggleKeep: (o) => ipcRenderer.invoke('mumble:toggleKeep', o),

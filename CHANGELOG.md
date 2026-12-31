@@ -1,5 +1,11 @@
 # BiT Hub changelog
 
+## 0.5.2 - 2026-12-30
+- Mumble 0.4.0.
+- Clicking a time now plays only that person's voice, without the game or the other person. Mumble makes a separate copy of each voice track the first time a transcript is opened.
+- New "Hear" choice under the video: Everything, or one person only, for when you play on with the video's own play button.
+- Update bar: when a new version is ready while a tool is open, a bar appears across the top of the tool's window with "Restart now" and "Later". It will not restart in the middle of a transcription.
+
 ## 0.5.1 - 2026-12-30
 - Mumble 0.3.0.
 - Edit a whole line: click the line, change anything (words, punctuation), press Enter. Word timings are kept. Clearing a line deletes it.

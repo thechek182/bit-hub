@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.3.0';
+const TOOL_VERSION = '0.4.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -236,6 +236,19 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const plan = readJson(path.join(projectDir(folder), 'plan.json')) || { formatVersion: 1, instructions: [] };
     return plan;
   }
+  const voiceFile = (folder, i) => path.join(projectDir(folder), 'layers', '.cache', 'mumble', 'voice-' + i + '.m4a');
+  // Make a separate file of each voice so a line can be played without the game or the other person.
+  ipcMain.handle('mumble:voices', async (e, folder) => {
+    const t = readJson(transcriptFile(folder)); if (!t) return { ok: false };
+    const media = path.join(projectDir(folder), 'source', path.basename(String(t.source || '')));
+    if (!fs.existsSync(media)) return { ok: false, error: 'The recording is no longer in the source folder.' };
+    const tracks = Object.keys(t.speakers || {});
+    const r = await engine(['voices', '--input', media, '--tracks', tracks.join(','), '--outdir', path.dirname(voiceFile(folder, 0))]);
+    if (!r.ok) return { ok: false, error: r.error };
+    const voices = {}; tracks.forEach((i) => { if (fs.existsSync(voiceFile(folder, i))) voices[i] = pathToFileURL(voiceFile(folder, i)).href; });
+    return { ok: true, voices };
+  });
+
   ipcMain.handle('mumble:load', (e, folder) => {
     const t = readJson(transcriptFile(folder));
     if (!t || t.formatVersion !== 2 || !Array.isArray(t.segments)) return { ok: false };
@@ -243,7 +256,9 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const kept = {};
     (plan.instructions || []).forEach((i) => { if (i.type === 'keep' && i.locked && i.added_by === 'mumble' && i.segment) kept[i.segment] = i.decided_by; });
     const media = path.join(projectDir(folder), 'source', path.basename(String(t.source || '')));
-    return { ok: true, transcript: t, kept, mediaUrl: fs.existsSync(media) ? pathToFileURL(media).href : null,
+    const voices = {};
+    Object.keys(t.speakers || {}).forEach((i) => { const v = voiceFile(folder, i); if (fs.existsSync(v)) voices[i] = pathToFileURL(v).href; });
+    return { ok: true, transcript: t, kept, voices, canMakeVoices: fs.existsSync(media) && !!readJson(readyFile()), mediaUrl: fs.existsSync(media) ? pathToFileURL(media).href : null,
       isVideo: !['.wav', '.mp3', '.m4a', '.flac'].includes(path.extname(media).toLowerCase()) };
   });
 

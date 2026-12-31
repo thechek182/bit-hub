@@ -194,13 +194,54 @@
     box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); } if (e.key === 'Escape') finish(false); });
     box.addEventListener('blur', () => finish(true));
   }
+  // ---- sound: the video plays the full mix; each voice also has its own audio so it can be heard alone ----
+  function activeTrack() { return S.lineTrack != null ? S.lineTrack : S.hear; }
+  function syncSound() {
+    const p = S.player; if (!p) return;
+    const want = activeTrack(); const has = want !== 'mix' && S.voices[want];
+    p.muted = !!has;
+    Object.keys(S.voices).forEach((k) => {
+      const a = S.voices[k];
+      if (has && String(k) === String(want)) {
+        if (Math.abs(a.currentTime - p.currentTime) > 0.12) a.currentTime = p.currentTime;
+        a.playbackRate = p.playbackRate; a.volume = p.volume;
+        if (p.paused) a.pause(); else if (a.paused) a.play().catch(() => {});
+      } else if (!a.paused) a.pause();
+    });
+  }
   function playLine(seg) {
     const p = S.player; if (!p) return;
     S.stopAt = seg.end + 0.12; S.oursUntil = Date.now() + 1000;
+    S.lineTrack = S.voices[seg.track] ? seg.track : null;
     p.currentTime = Math.max(0, seg.start - 0.12);
+    syncSound();
     p.play();
-    const watch = () => { if (S.stopAt == null || S.player !== p) return; if (p.currentTime >= S.stopAt) { S.stopAt = null; p.pause(); return; } requestAnimationFrame(watch); };
+    const watch = () => { if (S.stopAt == null || S.player !== p) return; if (p.currentTime >= S.stopAt) { endLine(); return; } requestAnimationFrame(watch); };
     requestAnimationFrame(watch);
+  }
+  function endLine() { const p = S.player; S.stopAt = null; S.lineTrack = null; if (p) p.pause(); syncSound(); }
+  function drawHear() {
+    const box = $('mmHear'); if (!box) return; box.innerHTML = '';
+    box.appendChild(el('span', 'hint', 'Hear:'));
+    const opts = [['mix', 'Everything']].concat(Object.keys(S.data.speakers).filter((k) => S.voices[k]).map((k) => [k, cap(S.data.speakers[k]) + ' only']));
+    opts.forEach(([k, t]) => { const c = el('button', 'chip' + (String(S.hear) === String(k) ? ' on' : ''), t); c.addEventListener('click', () => { S.hear = k; drawHear(); syncSound(); }); box.appendChild(c); });
+    if (opts.length === 1) box.appendChild(el('span', 'hint', S.voicesNote || 'Clicking a time plays the full mix.'));
+    else box.appendChild(el('span', 'hint', 'Clicking a time always plays just that person.'));
+  }
+  async function loadVoices(r) {
+    S.voices = {}; S.hear = 'mix'; S.lineTrack = null; S.voicesNote = '';
+    const use = (map) => Object.keys(map || {}).forEach((k) => { const a = new Audio(map[k]); a.preload = 'auto'; S.voices[k] = a; });
+    use(r.voices);
+    const missing = Object.keys(S.data.speakers).filter((k) => !S.voices[k]);
+    drawHear();
+    if (missing.length && r.canMakeVoices) {
+      S.voicesNote = 'Preparing each voice so it can be played alone...'; drawHear();
+      const folder = S.folder; const v = await api.voices(folder);
+      if (S.folder !== folder) return;
+      S.voicesNote = v.ok ? '' : 'Could not prepare the separate voices, so lines play the full mix.';
+      if (v.ok) { S.voices = {}; use(v.voices); }
+      drawHear();
+    }
   }
   function visible(seg) {
     if (S.filter === 'unsure' && !lineNeedsCheck(seg)) return false;
@@ -217,7 +258,8 @@
     $('mmShown').textContent = shown === S.data.segments.length ? '' : shown + ' of ' + S.data.segments.length + ' lines';
   }
   function showTranscript(r) {
-    S.data = r.transcript; S.kept = r.kept || {}; S.rows = {}; S.filter = 'all'; S.query = '';
+    Object.keys(S.voices || {}).forEach((k) => S.voices[k].pause());
+    S.data = r.transcript; S.kept = r.kept || {}; S.rows = {}; S.filter = 'all'; S.query = ''; S.voices = {};
     const b = body(); b.innerHTML = '';
     const work = el('div', 'mm-work');
     const left = el('div', 'mm-left');
@@ -225,9 +267,10 @@
     if (r.mediaUrl) { player = el(r.isVideo ? 'video' : 'audio'); player.controls = true; player.preload = 'metadata'; player.src = r.mediaUrl; left.appendChild(player); }
     else left.appendChild(el('div', 'empty', 'The recording is no longer in the source folder, so lines cannot be played.'));
     S.player = player;
+    const hear = el('div', 'mm-filters'); hear.id = 'mmHear'; left.appendChild(hear);
     const st = el('div', 'mm-stats'); st.id = 'mmStats'; left.appendChild(st);
     const who = Object.keys(S.data.speakers).map((k) => cap(S.data.speakers[k]) + ' on track ' + (Number(k) + 1)).join(', ');
-    left.appendChild(el('div', 'mm-legend', who + '. ' + (S.data.device === 'cuda' ? 'Graphics card' : 'Processor') + ', ' + (S.data.model === 'small.en' ? 'Fast' : 'Best') + ' quality. Underlined words are ones Mumble was unsure of. Click a line to edit it. Click a time to hear just that line; use the play button under the video to keep playing.'));
+    left.appendChild(el('div', 'mm-legend', who + '. ' + (S.data.device === 'cuda' ? 'Graphics card' : 'Processor') + ', ' + (S.data.model === 'small.en' ? 'Fast' : 'Best') + ' quality. Underlined words are ones Mumble was unsure of. Click a line to edit it. Click a time to hear just that line, with only that person\'s voice. Use the play button under the video to keep playing.'));
     const actions = el('div', 'mm-bar');
     const again = el('button', 'ghost', 'Transcribe again'); const srt = el('button', 'ghost', 'Export subtitles'); const txt = el('button', 'ghost', 'Export script');
     actions.appendChild(again); actions.appendChild(srt); actions.appendChild(txt); left.appendChild(actions);
@@ -268,14 +311,16 @@
     if (!S.data.segments.length) frag.appendChild(el('div', 'empty', 'Mumble did not find any speech on the tracks you tagged. Use "Transcribe again" to check who is on each track.'));
     script.appendChild(frag); right.appendChild(script); work.appendChild(right); b.appendChild(work);
     drawStats();
+    loadVoices(r);
     if (player) {
       const starts = S.data.segments.map((s) => s.start); let last = [];
       const mine = () => Date.now() < (S.oursUntil || 0);
-      player.addEventListener('play', () => { if (!mine()) S.stopAt = null; });
-      player.addEventListener('seeking', () => { if (!mine()) S.stopAt = null; });
+      player.addEventListener('play', () => { if (!mine()) { S.stopAt = null; S.lineTrack = null; } syncSound(); });
+      player.addEventListener('seeking', () => { if (!mine()) { S.stopAt = null; S.lineTrack = null; } });
+      ['pause', 'seeked', 'ratechange', 'volumechange'].forEach((ev) => player.addEventListener(ev, syncSound));
       player.addEventListener('timeupdate', () => {
         const t = player.currentTime;
-        if (S.stopAt != null && t >= S.stopAt) { S.stopAt = null; player.pause(); } let lo = 0, hi = starts.length;
+        if (S.stopAt != null && t >= S.stopAt) endLine(); let lo = 0, hi = starts.length;
         while (lo < hi) { const m = (lo + hi) >> 1; if (starts[m] <= t) lo = m + 1; else hi = m; }
         const now = [];
         for (let i = Math.max(0, lo - 8); i < lo; i++) { const s = S.data.segments[i]; if (s.end >= t - 0.1) now.push(s.id); }
@@ -289,8 +334,28 @@
     }
   }
 
+  // ---- update bar ----
+  let barShown = null;
+  async function checkForUpdate() {
+    const r = await window.hub.checkUpdate(false);
+    const bar = $('twUpdate'); if (!bar) return;
+    if (!(r.newer && r.state === 'ready')) { bar.hidden = true; return; }
+    if (barShown === r.available && bar.dataset.later === r.available) return;
+    barShown = r.available; bar.innerHTML = ''; bar.hidden = false;
+    bar.appendChild(el('span', null, 'An update is ready (BiT Hub v' + r.available + '). Everything you have done in Mumble is already saved. Restart to get it.'));
+    const go = el('button', null, 'Restart now'); const later = el('button', 'ghost', 'Later'); const msg = el('span', 'msg');
+    go.addEventListener('click', async () => {
+      const st = await api.status();
+      if (st.busy) { msg.textContent = st.busy === 'run' ? 'Mumble is transcribing. Restart when it has finished, or stop it first.' : 'Setup is running. Restart when it has finished.'; return; }
+      const box = document.querySelector('.mm-line textarea'); if (box) box.blur();
+      setTimeout(() => window.hub.restart(), 300);
+    });
+    later.addEventListener('click', () => { bar.dataset.later = r.available; bar.hidden = true; });
+    bar.appendChild(go); bar.appendChild(later); bar.appendChild(msg);
+  }
+
   window.Mumble = {
     open: () => refresh(),
-    init: () => { $('mmProject').addEventListener('change', (e) => { S.folder = e.target.value || null; openProject(); }); }
+    init: () => { $('mmProject').addEventListener('change', (e) => { S.folder = e.target.value || null; openProject(); }); checkForUpdate(); setInterval(checkForUpdate, 60000); window.addEventListener('focus', checkForUpdate); }
   };
 })();

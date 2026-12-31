@@ -121,3 +121,7 @@ body.toolwin::after { content: ""; position: fixed; inset: 0; pointer-events: no
 .tw-who { color: var(--mute); font-size: 12px; text-align: right; }
 .tw-note { min-height: 20px; margin-bottom: 6px; }
 .tw-body { flex: 1; min-height: 0; overflow: auto; }
+
+.tw-update { display: flex; align-items: center; gap: 12px; margin: -16px -22px 14px; padding: 10px 22px; background: rgba(61,255,98,.12); border-bottom: 1px solid var(--phos-dim); color: var(--ink); position: relative; z-index: 2; }
+.tw-update span:first-child { flex: 1; }
+.tw-update button { padding: 7px 14px; }
