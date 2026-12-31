@@ -5,8 +5,8 @@
   const cap = (x) => String(x || '').charAt(0).toUpperCase() + String(x || '').slice(1);
   const clock = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
   const api = window.hub.listener;
-  const TYPES = [['laugh', 'Laughs'], ['deadair', 'Dead air'], ['loud', 'Loud moments'], ['swear', 'Swears']];
-  const NAME = { laugh: 'Laugh', deadair: 'Dead air', loud: 'Loud', swear: 'Swear' };
+  const TYPES = [['laugh', 'Laughs'], ['deadair', 'Nobody talking'], ['loud', 'Loud moments'], ['swear', 'Swears']];
+  const NAME = { laugh: 'Laugh', deadair: 'Quiet', loud: 'Loud', swear: 'Swear' };
   const S = { projects: [], folder: null, layer: null, filter: 'all', sort: 'time', player: null, stopAt: null, rows: {} };
   const body = () => $('lsBody');
   const note = (t) => { $('lsNote').textContent = t || ''; };
@@ -41,7 +41,7 @@
     if (!p.hasTranscript) return explain('Run Mumble on "' + p.name + '" first', 'Listener uses Mumble\'s transcript to find the laughs and the swears, and to know whose microphone is whose. Open Mumble from BiT Hub, transcribe this project, then come back.');
     if (!p.hasRecording) return explain('The recording is missing', 'This project has a transcript but not its recording. Add the recording on the Projects screen in BiT Hub, then come back.');
     if (!st.engineReady) return explain('Open Mumble once first', 'Mumble sets up the parts Listener needs. Open Mumble from BiT Hub, let its setup finish, then come back.');
-    explain('Listen to "' + p.name + '"', 'Listener goes through the whole recording and finds four things: the laughs, the dead air where nobody talks, the loud moments, and the swears. It takes about a minute and changes nothing in your recording or transcript.', 'Listen', () => run(p));
+    explain('Listen to "' + p.name + '"', 'Listener goes through the whole recording and finds four things: the laughs, the stretches where nobody talks, the loud moments, and the swears. It takes about a minute and changes nothing in your recording or transcript.', 'Listen', () => run(p));
   }
 
   async function run(p) {
@@ -81,11 +81,11 @@
     if (r.mediaUrl) { const v = el(r.isVideo ? 'video' : 'audio'); v.src = r.mediaUrl; v.controls = true; v.preload = 'metadata'; left.appendChild(v); S.player = v; }
     else { S.player = null; left.appendChild(el('div', 'empty', 'The recording is not in this project, so moments cannot be played.')); }
     const c = L.summary.counts || {}; const stats = el('div', 'mm-stats');
-    [['Laughs', c.laugh || 0], ['Dead air', clock(L.summary.deadAirSeconds || 0)], ['Loud moments', c.loud || 0], ['Swears', c.swear || 0]].forEach(([k, v]) => { const d = el('div', 'mm-stat'); d.appendChild(el('b', null, String(v))); d.appendChild(el('span', null, k)); stats.appendChild(d); });
+    [['Laughs', c.laugh || 0], ['Nobody talking', clock(L.summary.deadAirSeconds || 0)], ['Loud moments', c.loud || 0], ['Swears', c.swear || 0]].forEach(([k, v]) => { const d = el('div', 'mm-stat'); d.appendChild(el('b', null, String(v))); d.appendChild(el('span', null, k)); stats.appendChild(d); });
     left.appendChild(stats);
     const facts = el('div', 'mm-legend');
     const share = Math.round(100 * (L.summary.deadAirShare || 0));
-    facts.appendChild(el('div', null, 'Dead air: ' + (c.deadair || 0) + ' gaps of ' + L.settings.deadAirSeconds + ' seconds or more. That is ' + share + '% of the ' + clock(L.duration) + ' recording.'));
+    facts.appendChild(el('div', null, 'Nobody talking: ' + (c.deadair || 0) + ' stretches of ' + L.settings.deadAirSeconds + ' seconds or more, ' + share + '% of the ' + clock(L.duration) + ' recording. That only means the mics were quiet. Something may well be happening on screen. Watcher shows what.'));
     const words = Object.entries(L.summary.swearWords || {}).sort((x, y) => y[1] - x[1]).map(([w, n]) => w + ' ' + n).join(', ');
     if (words) facts.appendChild(el('div', null, 'Swears: ' + words + '.' + (L.summary.firstStrongSwear != null ? ' First strong one at ' + clock(L.summary.firstStrongSwear) + '.' : '')));
     facts.appendChild(el('div', null, 'Laughs come from Mumble\'s transcript, so a laugh Mumble missed is missed here too.'));

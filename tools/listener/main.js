@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.1.0';
+const TOOL_VERSION = '0.1.1';
 
 exports.register = function ({ app, ipcMain, readSettings, writeSettings, readJson }) {
   // Listener borrows the private Python that Mumble sets up. It needs Mumble's transcript anyway.

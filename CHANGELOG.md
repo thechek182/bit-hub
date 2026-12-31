@@ -1,5 +1,11 @@
 # BiT Hub changelog
 
+## 0.10.0 - 2026-12-31
+- New tool: Watcher 0.1.0 (first half). It looks at the picture of the whole recording: where the screen is moving, where it is frozen, and it saves a still of every stretch where nobody talks, every laugh and every loud moment. For each quiet stretch it shows the stills with what was said just before and after, so you can see whether something was happening.
+- Watcher measures the picture. It does not understand it yet. That is the second half, still to be decided.
+- Listener 0.1.1: "Dead air" is renamed "Nobody talking". Quiet mics do not mean nothing is happening (Trevor, 31 Dec).
+- Dropped: any plan to cut on silence alone.
+
 ## 0.9.0 - 2026-12-31
 - New tool: Assembler 0.1.0 (early form). One button, "Make the video". It joins the parts kept in the Cutter, in order, into one new video file in the project's renders folder. It uses the graphics card when there is one. The recording is never changed.
 - With this the first full path works: Mumble (transcript), Cutter (what to keep), Assembler (the video file).

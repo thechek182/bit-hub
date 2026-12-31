@@ -26,6 +26,16 @@ contextBridge.exposeInMainWorld('hub', {
     load: (folder) => ipcRenderer.invoke('cutter:load', folder),
     save: (o) => ipcRenderer.invoke('cutter:save', o)
   },
+  watcher: {
+    status: () => ipcRenderer.invoke('watcher:status'),
+    remember: (folder) => ipcRenderer.invoke('watcher:remember', folder),
+    projects: () => ipcRenderer.invoke('watcher:projects'),
+    load: (folder) => ipcRenderer.invoke('watcher:load', folder),
+    run: (folder) => ipcRenderer.invoke('watcher:run', folder),
+    cancel: () => ipcRenderer.invoke('watcher:cancel'),
+    showStills: (folder) => ipcRenderer.invoke('watcher:showStills', folder),
+    onProgress: (fn) => ipcRenderer.on('watcher:progress', (e, m) => fn(m))
+  },
   listener: {
     status: () => ipcRenderer.invoke('listener:status'),
     remember: (folder) => ipcRenderer.invoke('listener:remember', folder),

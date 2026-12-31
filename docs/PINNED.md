@@ -5,7 +5,7 @@ Things only Trevor can do, saved here so they are not lost. Newest list: 30 Dec 
 ## To do when you are back at it
 1. **Redo the 12 restored lines.** Open Ultimate Drummer in Mumble, click "To check", and answer the underlined word on each (click the word).
 2. **Run `Set up Crew.bat` once more.** Until then, what Mumble learns from your corrections stays on your PC and does not reach Brandon.
-3. **Try the current version yourself, then click Publish** (under the version number in the hub). Brandon is on 0.6.3. He is missing Add recording, Share, the word menu, Spot check, tags, and the new Listener, Cutter and Assembler tools.
+3. **Try the current version yourself, then click Publish** (under the version number in the hub). Brandon is on 0.6.3. He is missing Add recording, Share, the word menu, Spot check, tags, and the new Listener, Watcher, Cutter and Assembler tools.
 4. **Run one Spot check** in Mumble (the "Spot check" filter). 30 lines, Right or Wrong on each. It gives the first real number for what Mumble misses.
 5. **Brandon, cold.** Share the Ultimate Drummer project to him and say nothing. Wherever he gets stuck is a bug in the tool.
 6. **Amanda** still needs the install link and her crew pass.
@@ -16,10 +16,13 @@ Things only Trevor can do, saved here so they are not lost. Newest list: 30 Dec 
 - Share / Open shared project with a real 3 GB project
 - Word menu, Whole line buttons, Spot check, one-word and faint-line flags, the Tag button
 - Listener (new tool): the whole thing. Open it from BiT Hub, pick Ultimate Drummer, click Listen
+- Watcher (new tool, first half): the whole thing. Run Listener first, then open Watcher, pick Ultimate Drummer, click Watch. Look through "Nobody talking"
 - Cutter (new tool, early form): the whole thing. Open it, pick Ultimate Drummer, mark a few parts, click "Play the cut"
 - Assembler (new tool, early form): the whole thing. After marking parts in the Cutter, open it and click "Make the video". Check the picture and sound stay together at every join, and note how long it takes
 
 ## Decisions waiting on you
+- **How Watcher gets to understand the picture (its second half).** Three ways: Claude looks at the stills (they would leave your PC), a vision model on your graphics card (nothing leaves, weaker), or both. Claude has not looked at any still from your recordings and will not until you say yes.
+- **Agreed 31 Dec:** Mumble, Listener and Watcher all feed the Cutter and go back to Claude. No cutting on silence alone, ever: quiet is often part of the scene.
 - **Bits and sound bites.** Mumble now has a "Tag" button beside "Keep" that records a recurring bit (with a name) or a sound bite. The tool that collects and reuses them is not built. Decide if you want it, and what it should do.
 - **Listener's settings are first guesses.** Dead air counts from 4 seconds. A loud moment is 9 dB over that person's normal talking. Tell Claude what felt wrong after you look at one recording.
 - **The first full path exists but is unproven on your PC:** Mumble, then Cutter, then Assembler gives a video file. Try it on one short stretch of Ultimate Drummer and tell Claude what felt slow or awkward. That feedback decides what gets built next.

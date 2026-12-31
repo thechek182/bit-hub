@@ -20,16 +20,17 @@
       "id": "watcher",
       "name": "Watcher",
       "stage": "Understand the footage",
-      "job": "A timestamped log of what is happening on screen.",
-      "status": "planned"
+      "job": "Looks at the picture: moving or frozen, and a still of every moment that matters.",
+      "status": "ready",
+      "version": "0.1.0"
     },
     {
       "id": "listener",
       "name": "Listener",
       "stage": "Understand the footage",
-      "job": "Finds the laughs, the dead air, the loud moments and the swears.",
+      "job": "Finds the laughs, the quiet stretches, the loud moments and the swears.",
       "status": "ready",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "id": "marker",

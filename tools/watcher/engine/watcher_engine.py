@@ -1,0 +1,197 @@
+"""Watcher engine. One job: look at the picture. Where the scene changes, how much the screen is moving, and a still of every moment that matters.
+
+It does not understand what it sees. It measures the picture and saves stills, so a person (or Claude, or a vision model later) can.
+Everything stays in the project folder on this PC.
+
+  python watcher_engine.py scan --input VIDEO --out layers/watcher.json --stills layers/.cache/watcher [--transcript T] [--listener L]
+"""
+import argparse
+import json
+import os
+import sys
+import time
+
+ENGINE_VERSION = "0.1.0"
+FROZEN = 0.01         # below this, nothing on screen changed since the last look
+EVERY = 30.0          # a backstop still at least this often
+STILL_WIDTH = 960
+
+
+def say(event, **kw):
+    kw["event"] = event
+    print(json.dumps(kw, ensure_ascii=False), flush=True)
+
+
+def write_jpeg(frame, path):
+    """Save one picture as a JPEG using the video library itself, so nothing extra has to be installed."""
+    import av
+    from fractions import Fraction
+    cc = av.CodecContext.create("mjpeg", "w")
+    cc.width, cc.height, cc.pix_fmt = frame.width, frame.height, "yuvj420p"
+    cc.time_base = Fraction(1, 25)
+    cc.options = {"qmin": "3", "qmax": "3"}
+    cc.open()
+    frame.pts = 0
+    frame.time_base = cc.time_base
+    data = b"".join(bytes(p) for p in cc.encode(frame)) + b"".join(bytes(p) for p in cc.encode(None))
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def scan(a):
+    import av
+    import numpy as np
+    os.makedirs(a.stills, exist_ok=True)
+    for f in os.listdir(a.stills):
+        if f.endswith(".jpg"):
+            os.remove(os.path.join(a.stills, f))
+
+    # Moments other tools already flagged. Each gets a still.
+    wanted = []   # (time, reason)
+    gaps = []
+    if a.listener and os.path.exists(a.listener):
+        with open(a.listener, encoding="utf-8") as f:
+            L = json.load(f)
+        for e in L.get("events", []):
+            if e["type"] == "deadair":
+                gaps.append({"start": e["start"], "end": e["end"]})
+                n = 2 if e["end"] - e["start"] < 8 else 3
+                for k in range(n):
+                    wanted.append((e["start"] + (e["end"] - e["start"]) * (k + 0.5) / n, "quiet"))
+            elif e["type"] in ("loud", "laugh"):
+                wanted.append((e["start"], e["type"]))
+    if a.transcript and os.path.exists(a.transcript):
+        with open(a.transcript, encoding="utf-8") as f:
+            T = json.load(f)
+        # must-keep and tagged lines are found by the screen, not here: only the raw times are needed
+    wanted.sort()
+
+    src = av.open(a.input)
+    v = src.streams.video[0]
+    v.codec_context.skip_frame = "NONKEY"      # one picture a second or so is plenty, and it is very fast
+    v.codec_context.thread_type = "AUTO"
+    total = float(src.duration or 0) / 1e6
+    say("stage", text="Watching the recording")
+
+    times, change = [], []
+    stills = []
+    prev = None
+    wi = 0
+    next_regular = 0.0
+    last_say = 0.0
+    last_cut_still = -99.0
+    was_frozen = False
+
+    def save(frame, t, reasons):
+        name = "s%06d.jpg" % int(round(t * 10))
+        path = os.path.join(a.stills, name)
+        if not os.path.exists(path):
+            h = int(round(frame.height * STILL_WIDTH / frame.width / 2) * 2)
+            write_jpeg(frame.reformat(width=STILL_WIDTH, height=h, format="yuvj420p"), path)
+            stills.append({"t": round(t, 2), "file": name, "why": list(reasons)})
+        else:
+            for s in stills:
+                if s["file"] == name:
+                    s["why"] = sorted(set(s["why"]) | set(reasons))
+
+    for frame in src.decode(v):
+        if frame.pts is None:
+            continue
+        t = float(frame.pts * v.time_base)
+        g = frame.reformat(width=96, height=54, format="gray").to_ndarray().astype(np.float32) / 255.0
+        d = float(np.mean(np.abs(g - prev))) if prev is not None else 0.0
+        prev = g
+        times.append(t); change.append(d)
+        reasons = []
+        while wi < len(wanted) and wanted[wi][0] <= t + 0.01:
+            reasons.append(wanted[wi][1]); wi += 1
+        if t >= next_regular:
+            reasons.append("regular"); next_regular = t + EVERY
+        frozen_now = d < FROZEN
+        if len(times) > 1 and frozen_now != was_frozen and t - last_cut_still > 4.0:   # the screen froze, or came back to life
+            reasons.append("changed"); last_cut_still = t
+        was_frozen = frozen_now
+        if reasons:
+            save(frame, t, sorted(set(reasons)))
+        now = time.time()
+        if now - last_say > 1.0 and total:
+            last_say = now
+            say("progress", done=round(min(1.0, t / total), 3))
+    src.close()
+    if not times:
+        say("error", text="No picture could be read from this recording.")
+        return 2
+    times = np.array(times); change = np.array(change)
+    total = total or float(times[-1])
+
+    # Stretches: where the screen was frozen (a menu, a pause, a loading screen) and where it was moving.
+    scenes = []
+    state = change < FROZEN
+    state[0] = state[1] if len(state) > 1 else False
+    i = 0
+    while i < len(times):
+        j = i
+        while j + 1 < len(times) and state[j + 1] == state[i]:
+            j += 1
+        end = float(times[j + 1]) if j + 1 < len(times) else total
+        scenes.append({"start": round(float(times[i]), 2), "end": round(end, 2), "kind": "frozen" if state[i] else "moving", "motion": round(float(np.mean(change[i:j + 1])), 4)})
+        i = j + 1
+    # a frozen blip of one look is noise: fold stretches shorter than 6 seconds into their neighbour
+    folded = []
+    for s in scenes:
+        if folded and (s["end"] - s["start"] < 6.0 or folded[-1]["kind"] == s["kind"]):
+            folded[-1]["end"] = s["end"]
+        else:
+            folded.append(s)
+    scenes = folded
+    looks = float(np.median(np.diff(times))) if len(times) > 1 else 0.0
+
+    # For every stretch where nobody talks: what was the picture doing?
+    for gp in gaps:
+        sel = (times >= gp["start"]) & (times <= gp["end"])
+        if not sel.any():      # no look landed inside: use the looks just before and after
+            sel = (times >= gp["start"] - 3.0) & (times <= gp["end"] + 3.0)
+        seg = change[sel]
+        m = float(np.mean(seg)) if len(seg) else 0.0
+        still_share = float(np.mean(seg < FROZEN)) if len(seg) else 1.0
+        gp["motion"] = round(m, 4)
+        gp["looks"] = int(len(seg))
+        gp["picture"] = "unknown" if not len(seg) else ("frozen" if still_share >= 0.99 else ("mostly frozen" if still_share >= 0.6 else "moving"))
+        gp["stills"] = [s["file"] for s in stills if gp["start"] - 0.01 <= s["t"] <= gp["end"] + 1.2]
+    count = {}
+    for gp in gaps:
+        count[gp["picture"]] = count.get(gp["picture"], 0) + 1
+    # a coarse motion curve for the timeline: one number every 5 seconds
+    step = 10.0
+    curve = []
+    for b in range(int(total / step) + 1):
+        sel = (times >= b * step) & (times < (b + 1) * step)
+        curve.append(round(float(np.mean(change[sel])), 4) if sel.any() else (curve[-1] if curve else 0.0))
+    out = {"formatVersion": 1, "layer": "watcher", "addedBy": "watcher", "engineVersion": ENGINE_VERSION, "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "runBy": a.by,
+           "source": os.path.basename(a.input), "duration": round(total, 2), "picturesRead": int(len(times)), "curveStep": step, "curve": curve,
+           "scenes": scenes, "quiet": gaps, "stills": stills,
+           "summary": {"scenes": len(scenes), "stills": len(stills), "quietByPicture": count, "frozenSeconds": round(sum(s["end"] - s["start"] for s in scenes if s["kind"] == "frozen"), 1), "secondsBetweenLooks": round(looks, 2)}}
+    tmp = a.out + ".part"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False)
+    os.replace(tmp, a.out)
+    say("done", out=a.out, scenes=len(scenes), stills=len(stills), quiet=count, pictures=int(len(times)))
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("scan")
+    s.add_argument("--input", required=True); s.add_argument("--out", required=True); s.add_argument("--stills", required=True)
+    s.add_argument("--transcript"); s.add_argument("--listener"); s.add_argument("--by", default="unknown")
+    a = p.parse_args()
+    try:
+        sys.exit(scan(a))
+    except Exception as e:  # noqa: BLE001
+        say("error", text="%s: %s" % (type(e).__name__, e))
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
