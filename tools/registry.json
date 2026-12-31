@@ -56,7 +56,7 @@
       "stage": "Shape the video",
       "job": "Decides what the episode is: the sections, the length, the notes and ideas, and a first pick of moments that fits.",
       "status": "ready",
-      "version": "0.7.0"
+      "version": "0.8.0"
     },
     {
       "id": "marker",

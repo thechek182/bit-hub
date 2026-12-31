@@ -92,3 +92,11 @@ textarea.sb-purpose:hover, textarea.sb-purpose:focus { border-color: var(--line)
 .sb-make { display: grid; grid-template-columns: 20px 110px 1fr auto; gap: 10px; align-items: baseline; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.06); cursor: pointer; font-size: 13px; }
 .sb-make .kind { font: 700 10px var(--mono); letter-spacing: .05em; text-transform: uppercase; color: #6fd3ff; } .sb-make .txt b { font-weight: 500; display: block; line-height: 1.4; } .sb-make .txt em { display: block; font-style: normal; color: var(--mute); font-size: 12px; } .sb-make .where { font-size: 11px; color: var(--mute); white-space: nowrap; } .sb-make.done .txt b { text-decoration: line-through; color: var(--mute); }
 .sb-tools .sb-scene { width: auto; flex: none; } .sb-tools .link { white-space: nowrap; }
+
+/* 0.8.0: transitions you can read in full and choose between; ideas say how they are used */
+.sb-join { display: block; padding: 6px 12px; } .sb-join .jl { display: grid; grid-template-columns: 26px auto 1fr auto; gap: 10px; align-items: baseline; }
+.sb-join .txt { white-space: normal; overflow: visible; line-height: 1.45; } .sb-join .txt.none { grid-column: 2 / 4; } .sb-join.open { background: #101612; }
+.sb-join .opts { margin: 8px 0 6px 36px; display: grid; gap: 6px; } .sb-join .ends { white-space: pre-line; color: var(--mute); font-size: 12px; line-height: 1.5; margin-bottom: 4px; }
+.sb-join .opt { display: grid; grid-template-columns: 120px 1fr auto auto; gap: 10px; align-items: baseline; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; } .sb-join .opt.on { border-color: var(--phos); } .sb-join .opt.own { grid-template-columns: 150px 1fr auto; border-style: dashed; align-items: center; }
+.sb-ideacard .how { margin: 10px 0 0 106px; display: grid; gap: 8px; } .sb-ideacard .how .lab { font-size: 12px; color: var(--mute); } .sb-ideacard .how .sb-chips { margin: 0; } .sb-ideacard .how .chip { padding: 3px 10px; font-size: 12px; }
+.sb-ideacard .how textarea { width: 100%; box-sizing: border-box; padding: 7px 9px; font: inherit; font-size: 13px; line-height: 1.45; } .sb-ideacard .howline { margin: 6px 0 0 106px; font-size: 12px; color: var(--phos); }

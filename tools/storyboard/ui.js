@@ -92,7 +92,9 @@
     const noteText = (t) => (typeof t === 'string' ? t : t.text + (t.by ? '  (' + cap(t.by) + ')' : ''));
 
     const TABS = [['goals', 'Episode goals'], ['outline', 'Outline'], ['ideas', 'Ideas'], ['make', 'To make'], ['notes', 'Notes']];
-    const TKIND = ['Hard cut', 'Voiceover line', 'Title card', 'Sound', 'Scene to make'];
+    const TKIND = ['Hard cut', 'From the game', 'Sound', 'Voiceover line', 'Title card', 'Scene to make'];
+    const NOMAKE = ['Hard cut', 'From the game'];      // nothing to make for these: they are already in the footage
+    const USES = ['Overlay', 'Sound', 'Video', 'Voiceover', 'Text on screen', 'Cut'];
     const SCENES = ['Talking heads', 'Acted-out scene', 'Outside clip', 'Meme', 'Title card'];
     const NEEDS = ['Intro', 'Outro', 'Meme', 'Sound bite', 'Outside clip', 'Talking heads', 'Voiceover', 'Running gag', 'Foreshadow'];
     const KIND = ['Just having fun with it', 'A proper review', 'Showing off the game', 'Telling the story', 'Something else'];
@@ -173,8 +175,13 @@
       pl.forEach((x) => { const b = el('button', 'playchip', '\u25B6 ' + x.label); b.title = x.text || ''; b.addEventListener('click', () => play(x.start, x.end)); bar.appendChild(b); });
       if (pl.length > 1) { const b = el('button', 'playchip all', '\u25B6 Play all ' + pl.length); b.addEventListener('click', () => playAll(pl)); bar.appendChild(b); }
       bar.appendChild(el('span', 'by', i.by === 'story board' ? 'From the tool' : 'From ' + cap(i.by)));
-      if (i.status === 'open') { const y = el('button', 'ghost', 'Use it'); y.addEventListener('click', () => useIdea(i)); bar.appendChild(y); } else bar.appendChild(el('span', 'hint', 'Using'));
+      if (i.status === 'open') { const y = el('button', 'ghost', 'Use it'); y.addEventListener('click', () => { S.openIdea.add(i.id); useIdea(i); }); bar.appendChild(y); } else bar.appendChild(el('span', 'hint', 'Using'));
+      if (!isOpen) { const hw = el('button', 'link', i.how || (i.uses || []).length ? 'Change how' : 'Say how'); hw.addEventListener('click', () => { S.openIdea.add(i.id); draw(); }); bar.appendChild(hw); }
       const no = el('button', 'link', i.status === 'open' ? 'No' : 'Take off'); no.addEventListener('click', () => { i.status = 'no'; save(); }); bar.appendChild(no); wrap.appendChild(bar);
+      if (!isOpen && (i.how || (i.uses || []).length)) wrap.appendChild(el('div', 'howline', 'How: ' + [(i.uses || []).join(', '), i.how].filter(Boolean).join('. ')));
+      if (isOpen) { const how = el('div', 'how'); how.appendChild(el('span', 'lab', 'How will you use it?')); const chips = el('span', 'sb-chips');
+        USES.forEach((x) => { const on = (i.uses || []).includes(x); const b = el('button', 'chip' + (on ? ' on' : ''), x); b.addEventListener('click', () => { i.uses = on ? i.uses.filter((y) => y !== x) : (i.uses || []).concat([x]); save(); }); chips.appendChild(b); }); how.appendChild(chips);
+        const t = el('textarea'); t.rows = 2; t.value = i.how || ''; t.placeholder = 'What happens, and where else in the video it comes back. "Glass sound plus a crack overlay on every Stone Cold." "The line is the tease, the bass sting is the transition."'; t.addEventListener('change', () => { i.how = t.value.trim(); save(); }); how.appendChild(t); wrap.appendChild(how); }
       if (isOpen) pl.forEach((x) => { const cr = el('div', 'sb-clip'); const t = el('button', 't', clock(x.start) + ' to ' + clock(x.end)); t.addEventListener('click', () => play(x.start, x.end)); cr.appendChild(t); cr.appendChild(el('span', 'txt full', x.text || 'Nobody is talking here.')); cr.appendChild(el('span')); wrap.appendChild(cr); });
       return wrap;
     }
@@ -194,27 +201,31 @@
 
     // What carries the viewer from the end of one section into the next.
     function joinRow(sec, prev) {
-      const row = el('div', 'sb-join' + (sec.transition ? ' set' : '')); const tr = sec.transition;
-      const last = (c) => { const p = String((c && (c.quick || c.text)) || '').split('  ').filter(Boolean); return p.length ? p[p.length - 1] : ''; }; const first = (c) => String((c && (c.quick || c.text)) || '').split('  ').filter(Boolean)[0] || '';
-      const short = (t) => (t.length > 46 ? t.slice(0, 44) + '...' : t);
-      if (S.editJoin === sec.id) { const k = el('select'); TKIND.forEach((x) => { const o = el('option', null, x); o.value = x; k.appendChild(o); }); k.value = (tr && tr.kind) || 'Hard cut'; const t = el('input'); t.type = 'text'; t.maxLength = 400; t.value = (tr && tr.text) || ''; t.placeholder = 'How does it get from one to the other? A line, a card, a sound, a hard cut on a word...';
-        const ok = el('button', 'ghost', 'Save'); const done = () => { const v = t.value.trim(); sec.transition = v ? { kind: k.value, text: v, by: who } : null; S.editJoin = null; save(); }; ok.addEventListener('click', done); t.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(); });
-        row.appendChild(k); row.appendChild(t); row.appendChild(ok); setTimeout(() => t.focus(), 0); return row; }
-      const a = last(prev.clips[prev.clips.length - 1]), z = first(sec.clips[0]);
-      row.appendChild(el('span', 'arrow', '\u2193'));
-      if (tr) { row.appendChild(el('span', 'kind', tr.kind)); row.appendChild(el('span', 'txt', tr.text + (tr.by && tr.by !== who ? '  (' + cap(tr.by) + ')' : ''))); }
-      else row.appendChild(el('span', 'txt none', a && z ? '"' + short(a) + '"  into  "' + short(z) + '"' : (prev.made || sec.made ? 'Into ' + (sec.made ? 'a scene to make' : 'the recording') : 'No transition yet')));
-      const ed = el('button', 'link', tr ? 'Change' : '+ Transition'); ed.addEventListener('click', () => { S.editJoin = sec.id; draw(); }); row.appendChild(ed); if (tr && a && z) row.title = 'Out on: ' + a + '\nIn on: ' + z;
-      return row;
+      const tr = sec.transition; const opts = sec.transitionOptions || (sec.transitionOptions = []); const isOpen = S.editJoin === sec.id; const row = el('div', 'sb-join' + (tr ? ' set' : '') + (isOpen ? ' open' : ''));
+      const words = (c) => String((c && (c.quick || c.text)) || '').split('  ').filter(Boolean); const a = words(prev.clips[prev.clips.length - 1]).pop() || '', z = words(sec.clips[0])[0] || '';
+      const same = (x, y) => x && y && x.kind === y.kind && x.text === y.text; const others = opts.filter((o) => !same(o, tr)).length;
+      const head = el('div', 'jl'); head.appendChild(el('span', 'arrow', '\u2193'));
+      if (tr) { head.appendChild(el('span', 'kind', tr.kind)); head.appendChild(el('span', 'txt', tr.text)); }
+      else head.appendChild(el('span', 'txt none', a && z ? '"' + a + '"  into  "' + z + '"' : 'No transition yet'));
+      const ed = el('button', 'link', isOpen ? 'Close' : (others ? others + (others === 1 ? ' other option' : ' other options') : (tr ? 'Change' : '+ Transition'))); ed.addEventListener('click', () => { S.editJoin = isOpen ? null : sec.id; draw(); }); head.appendChild(ed); row.appendChild(head);
+      if (!isOpen) return row;
+      const box = el('div', 'opts'); if (a || z) box.appendChild(el('div', 'ends', (a ? 'Out on: "' + a + '"' : '') + (a && z ? '\n' : '') + (z ? 'In on: "' + z + '"' : '')));
+      const all = opts.slice(); if (tr && !opts.some((o) => same(o, tr))) all.unshift(tr);
+      all.forEach((o) => { const r = el('div', 'opt' + (same(o, tr) ? ' on' : '')); r.appendChild(el('span', 'kind', o.kind)); r.appendChild(el('span', 'txt', o.text + (o.by && o.by !== 'claude' ? '  (' + cap(o.by) + ')' : '')));
+        if (same(o, tr)) r.appendChild(el('span', 'hint', 'Using')); else { const b = el('button', 'ghost', 'Use this'); b.addEventListener('click', () => { if (tr && !opts.some((x) => same(x, tr))) opts.push(tr); sec.transition = { kind: o.kind, text: o.text, by: o.by }; save(); }); r.appendChild(b); }
+        const x = el('button', 'link', 'Remove'); x.addEventListener('click', () => { sec.transitionOptions = opts.filter((y) => !same(y, o)); if (same(o, tr)) sec.transition = null; save(); }); r.appendChild(x); box.appendChild(r); });
+      const mine = el('div', 'opt own'); const k = el('select'); TKIND.forEach((x) => { const o = el('option', null, x); o.value = x; k.appendChild(o); }); const t = el('input'); t.type = 'text'; t.maxLength = 400; t.placeholder = 'Write your own: how does it get from one to the other?';
+      const ok = el('button', 'ghost', 'Add and use'); const done = () => { const v = t.value.trim(); if (!v) { t.focus(); return; } if (tr && !opts.some((x) => same(x, tr))) opts.push(tr); const o = { kind: k.value, text: v, by: who }; opts.push(o); sec.transition = o; save(); }; ok.addEventListener('click', done); t.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(); });
+      mine.appendChild(k); mine.appendChild(t); mine.appendChild(ok); box.appendChild(mine); row.appendChild(box); return row;
     }
     // Everything this episode needs that is not in the recording. Ticking one off is all this does for now.
     function makeTab(into) {
       const items = []; D.made = D.made || [];
       D.sections.forEach((s, n) => { if (s.made) items.push({ key: 'sec:' + s.id, kind: s.standard ? cap(s.standard) : 'Scene', what: s.title, detail: s.purpose, where: 'Section ' + (n + 1) }); });
-      D.sections.forEach((s, n) => { const t = s.transition; if (t && t.kind !== 'Hard cut') items.push({ key: 'tr:' + s.id, kind: t.kind, what: t.text, detail: '', where: 'Into section ' + (n + 1) + ', ' + s.title }); });
-      (D.ideas || []).filter((i) => i.status === 'yes' && NEEDS.includes(i.kind)).forEach((i) => { const n = D.sections.findIndex((s) => s.id === i.section); items.push({ key: 'idea:' + i.id, kind: i.kind, what: i.text, detail: '', where: n < 0 ? 'Whole episode' : 'Section ' + (n + 1) + ', ' + D.sections[n].title, plays: i.plays }); });
+      D.sections.forEach((s, n) => { const t = s.transition; if (t && !NOMAKE.includes(t.kind)) items.push({ key: 'tr:' + s.id, kind: t.kind, what: t.text, detail: '', where: 'Into section ' + (n + 1) + ', ' + s.title }); });
+      (D.ideas || []).filter((i) => i.status === 'yes' && NEEDS.includes(i.kind)).forEach((i) => { const n = D.sections.findIndex((s) => s.id === i.section); items.push({ key: 'idea:' + i.id, kind: i.kind, what: i.text, detail: [(i.uses || []).join(', '), i.how].filter(Boolean).join('. '), where: n < 0 ? 'Whole episode' : 'Section ' + (n + 1) + ', ' + D.sections[n].title, plays: i.plays }); });
       const c = el('div', 'sb-pane'); const left = items.filter((x) => !D.made.includes(x.key)).length; c.appendChild(el('h3', null, items.length ? left + ' of ' + items.length + ' still to make' : 'Nothing to make yet'));
-      c.appendChild(el('div', 'hint', 'Everything the episode needs that is not in the recording: scenes to shoot, cards, sounds, overlays, voiceover. Things land here when you add a scene to make, write a transition that is not a hard cut, or press "Use it" on an idea.'));
+      c.appendChild(el('div', 'hint', 'Everything the episode needs that is not in the recording: scenes to shoot, cards, sounds, overlays, voiceover. Things land here when you add a scene to make, write a transition that has to be made, or press "Use it" on an idea.'));
       items.forEach((x) => { const done = D.made.includes(x.key); const r = el('label', 'sb-make' + (done ? ' done' : '')); const cb = el('input'); cb.type = 'checkbox'; cb.checked = done; cb.addEventListener('change', () => { D.made = cb.checked ? D.made.concat([x.key]) : D.made.filter((k) => k !== x.key); save(); }); r.appendChild(cb);
         r.appendChild(el('span', 'kind', x.kind)); const mid = el('span', 'txt'); mid.appendChild(el('b', null, x.what)); if (x.detail) mid.appendChild(el('em', null, x.detail)); r.appendChild(mid); r.appendChild(el('span', 'where', x.where)); c.appendChild(r); });
       const open = (D.ideas || []).filter((i) => i.status === 'open' && NEEDS.includes(i.kind)).length; if (open) { const a = el('button', 'link', open + ' ideas are waiting for a yes or a no. Each yes lands here.'); a.addEventListener('click', () => { S.tab = 'ideas'; draw(); }); c.appendChild(a); }
@@ -233,7 +244,7 @@
       more.appendChild(el('div', null, r.found ? 'Marker found ' + r.found + ' moments. ' + r.pool + ' are kept by a person.' : 'Marker has not found any moments yet. Open Marker once so there is something to pick from.'));
       more.appendChild(el('div', null, 'To have the board reworked, tell your Claude chat what you want: "open with the Vincent fight", "group the Stone Cold moments", "where could a meme go?".')); facts.appendChild(more);
       const noteCount = (D.notes || []).length + D.sections.reduce((n, s) => n + (s.notes || []).length + s.flags.length, 0);
-      tabs.innerHTML = ''; TABS.forEach(([id, name]) => { const mk = D.made || []; const toMake = D.sections.filter((s) => s.made && !mk.includes('sec:' + s.id)).length + D.sections.filter((s) => s.transition && s.transition.kind !== 'Hard cut' && !mk.includes('tr:' + s.id)).length + (D.ideas || []).filter((i) => i.status === 'yes' && NEEDS.includes(i.kind) && !mk.includes('idea:' + i.id)).length;
+      tabs.innerHTML = ''; TABS.forEach(([id, name]) => { const mk = D.made || []; const toMake = D.sections.filter((s) => s.made && !mk.includes('sec:' + s.id)).length + D.sections.filter((s) => s.transition && !NOMAKE.includes(s.transition.kind) && !mk.includes('tr:' + s.id)).length + (D.ideas || []).filter((i) => i.status === 'yes' && NEEDS.includes(i.kind) && !mk.includes('idea:' + i.id)).length;
         const count = id === 'ideas' ? open : id === 'notes' ? noteCount : id === 'outline' ? D.sections.length : id === 'make' ? toMake : 0; const bt = el('button', 'sb-tab' + (S.tab === id ? ' on' : ''), name + (count ? '  ' + count : '')); bt.addEventListener('click', () => { S.tab = id; draw(); list.scrollTop = 0; }); tabs.appendChild(bt); });
       list.innerHTML = '';
       const dch = Date.parse((D.direction || {}).changedAt || '') || 0, shaped = Date.parse(D.shapedAt || '') || 0;

@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.25.0 - 2026-12-31
+- Story Board 0.8.0. A transition now shows in full, however long it is. Each join can hold several options: open it to see them, press "Use this" on the one you want, or write your own. New kind, "From the game", for when the game's own screen change carries it.
+- Ideas can say how they will be used: Overlay, Sound, Video, Voiceover, Text on screen or Cut, plus your own words on what happens and where it comes back. That shows on the To make list.
+- AI Handbook version 12: Claude offers choices for each transition, reaches for a hard cut or the game's own change first, and writes them plainly.
+
 ## 0.24.0 - 2026-12-31
 - Story Board 0.7.0. Between every two sections of the outline there is now a transition: what carries the viewer from the end of one into the start of the next. Until one is written it shows the last words out and the first words in. Each is a hard cut, a voiceover line, a title card, a sound, or a scene to make.
 - New tab, To make: everything the episode needs that is not in the recording. Scenes to shoot, cards, sounds, overlays, voiceover. Things land there when you add a scene to make, write a transition that is not a hard cut, or press "Use it" on an idea. Tick them off as they are made.
