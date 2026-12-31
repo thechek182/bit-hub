@@ -24,13 +24,23 @@ contextBridge.exposeInMainWorld('hub', {
     showRender: (o) => ipcRenderer.invoke('assembler:showRender', o),
     onProgress: (fn) => ipcRenderer.on('assembler:progress', (e, m) => fn(m))
   },
+  storyboard: {
+    status: () => ipcRenderer.invoke('storyboard:status'),
+    remember: (folder) => ipcRenderer.invoke('storyboard:remember', folder),
+    projects: () => ipcRenderer.invoke('storyboard:projects'),
+    load: (folder) => ipcRenderer.invoke('storyboard:load', folder),
+    draft: (folder) => ipcRenderer.invoke('storyboard:draft', folder),
+    save: (o) => ipcRenderer.invoke('storyboard:save', o),
+    send: (folder) => ipcRenderer.invoke('storyboard:send', folder)
+  },
   marker: {
     status: () => ipcRenderer.invoke('marker:status'),
     remember: (folder) => ipcRenderer.invoke('marker:remember', folder),
     projects: () => ipcRenderer.invoke('marker:projects'),
     load: (folder) => ipcRenderer.invoke('marker:load', folder),
     find: (folder) => ipcRenderer.invoke('marker:find', folder),
-    decide: (o) => ipcRenderer.invoke('marker:decide', o)
+    decide: (o) => ipcRenderer.invoke('marker:decide', o),
+    adjust: (o) => ipcRenderer.invoke('marker:adjust', o)
   },
   sense: {
     status: () => ipcRenderer.invoke('sense:status'),

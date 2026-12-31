@@ -1,6 +1,6 @@
 # BiT Hub AI Handbook
 
-Version 3, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
+Version 4, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
 
 ## What this is
 
@@ -127,6 +127,33 @@ Answer the ones you can. Change only `status`, `answer`, `evidence` and `answere
 ```
 
 `status` is `open`, `answered`, or `for-person` (you looked and could not tell: a person has to decide).
+
+## Shaping the video: the pool and the story board
+
+Three tools decide what the video is. Understand the difference before changing anything.
+
+- **Marker** finds moments. `layers\marks.json` lists them. A mark with `"decision": "keep"` is in the **pool**: good material, not yet a video. Marks can carry a `note` from the person ("Cut this down", "Needs its setup").
+- **Story Board** turns the pool into a video. `layers\storyboard.json` is sections in order, each with clips.
+- **Cutter** trims. Do not edit `plan.json`; Story Board writes it when the person clicks "Send to the Cutter".
+
+When the person asks you to rework the video ("make it shorter", "open with the boss fight", "group the Stone Cold moments", "it does not flow"), you rewrite `layers\storyboard.json`. This is the main thing people will ask you for.
+
+```json
+{ "formatVersion": 1, "layer": "storyboard", "addedBy": "story board", "draftedBy": "claude",
+  "summary": "Two sentences: what this video is and how it is laid out.",
+  "sections": [ { "id": "s1", "title": "Meet the Baroness", "notes": ["Why this is here, or what to fix"], "bridge": null,
+                  "clips": [ { "mark": "mark-2130", "start": 213.0, "end": 271.4, "why": ["6 laughs close together"], "note": null, "text": "the lines" } ] } ] }
+```
+
+Rules for a good board:
+
+1. **It has to flow.** A viewer who never saw the recording must be able to follow it. If a clip depends on something earlier, put that earlier moment in, even if it is not in the pool. You may add a clip that is not a mark: leave `mark` as null and say why in the section's `notes`.
+2. **Use context.** Read the scene log, the threads and the transcript around every clip. A reaction without what caused it is a random clip.
+3. **Order is yours to choose.** Recording order is the default, not a rule. A strong moment can open the video. Moments from one thread can be grouped.
+4. **Name the gaps.** Where the viewer needs help, set `bridge` on the section that follows: a line of voiceover, a title card, a cut to a reaction. Write the actual suggested line.
+5. **Respect the person's notes** on marks, and their must-keeps.
+6. **Start and end clips on whole lines** from the transcript, so no word is clipped.
+7. Set `"draftedBy": "claude"`, write the `summary`, and tell the person in plain words what you changed and why. The old board is theirs: copy it to `storyboard.previous.json` before you overwrite.
 
 ## The loop
 

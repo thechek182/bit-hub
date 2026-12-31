@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.1.0';
+const TOOL_VERSION = '0.2.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v'];
 
 exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings, readJson }) {
@@ -15,7 +15,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   const engineScript = () => path.join(__dirname, 'engine', 'assembler_engine.py').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
   const projectDir = (folder) => path.join(readSettings().projectsDir, path.basename(String(folder)));
   const rendersDir = (folder) => path.join(projectDir(folder), 'renders');
-  const sectionsOf = (folder) => ((readJson(path.join(projectDir(folder), 'plan.json')) || {}).instructions || []).filter((i) => i.type === 'section').sort((a, b) => a.start - b.start);
+  const sectionsOf = (folder) => { const l = ((readJson(path.join(projectDir(folder), 'plan.json')) || {}).instructions || []).filter((i) => i.type === 'section'); const ordered = l.length && l.every((i) => i.order != null); return l.sort((a, b) => (ordered ? a.order - b.order : a.start - b.start)); };
   function recordingOf(folder) {
     let recs = []; try { recs = fs.readdirSync(path.join(projectDir(folder), 'source')).filter((f) => MEDIA.includes(path.extname(f).toLowerCase())); } catch (e) { recs = []; }
     const t = readJson(path.join(projectDir(folder), 'layers', 'transcript.json'));

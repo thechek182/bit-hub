@@ -29,7 +29,7 @@
     if (!p) return explain('No project yet', 'In the BiT Hub window, go to Projects, make a project and add its recording. Run BiT Sense on it. Then come back.');
     const r = await api.load(p.folder);
     if (!r.hasTranscript) return explain('Run BiT Sense on "' + p.name + '" first', 'Marker picks moments from what Mumble, Listener and Watcher found. It needs at least the transcript, and it does much better with all three and with Claude\'s scene log.');
-    if (!r.layer) return explain('Find the moments in "' + p.name + '"', 'Marker looks for the moments worth keeping: runs of laughter, the loudest moments, mentions of things outside the game, anything you marked in Mumble, and the setups that later jokes depend on. It shows each one with its reasons. Nothing is cut until you say so.', 'Find the moments', find);
+    if (!r.layer) return explain('Find the moments in "' + p.name + '"', 'Marker looks for the moments worth keeping: runs of laughter, the loudest moments, mentions of things outside the game, anything you marked in Mumble, and the setups that later jokes depend on. It shows each one with its reasons. Keep means it is good material: it goes into a pool, and Story Board builds the video from that pool. Nothing is cut here.', 'Find the moments', find);
     show(r, p);
   }
 
@@ -42,7 +42,17 @@
   function show(r, p) {
     const D = r.layer; const b = body(); b.innerHTML = '';
     const work = el('div', 'mm-work'); const left = el('div', 'mm-left');
-    if (r.mediaUrl) { const v = el(r.isVideo ? 'video' : 'audio'); v.src = r.mediaUrl; v.controls = true; v.preload = 'metadata'; left.appendChild(v); S.player = v; } else S.player = null;
+    // The preview shows only the moment being looked at: no scrubbing off into the rest of the recording.
+    if (r.mediaUrl) {
+      const v = el(r.isVideo ? 'video' : 'audio'); v.src = r.mediaUrl; v.preload = 'metadata'; left.appendChild(v); S.player = v;
+      const pv = el('div', 'mk-preview'); const pb = el('button', null, 'Play'); const bar = el('div', 'mk-pbar'); const fill = el('div'); bar.appendChild(fill); const lab = el('span', 'hint', 'Pick a moment'); pv.appendChild(pb); pv.appendChild(bar); pv.appendChild(lab); left.appendChild(pv);
+      S.pv = { pb, fill, lab, bar };
+      pb.addEventListener('click', () => { if (!S.cur) return; if (v.paused) play(S.cur.start, S.cur.end); else { v.pause(); S.stopAt = null; } });
+      v.addEventListener('click', () => pb.click());
+      bar.addEventListener('click', (ev) => { if (!S.cur) return; const q = bar.getBoundingClientRect(); v.currentTime = S.cur.start + (S.cur.end - S.cur.start) * (ev.clientX - q.left) / q.width; });
+      v.addEventListener('timeupdate', () => { if (!S.cur) return; const f = (v.currentTime - S.cur.start) / Math.max(0.1, S.cur.end - S.cur.start); fill.style.width = Math.max(0, Math.min(1, f)) * 100 + '%'; if (v.currentTime > S.cur.end + 0.05 || v.currentTime < S.cur.start - 0.5) { v.pause(); v.currentTime = S.cur.start; } });
+      v.addEventListener('play', () => { pb.textContent = 'Pause'; }); v.addEventListener('pause', () => { pb.textContent = 'Play'; });
+    } else S.player = null;
     const stats = el('div', 'mm-stats'); left.appendChild(stats);
     const facts = el('div', 'mm-legend'); left.appendChild(facts);
     const u = D.used || {};
@@ -58,7 +68,7 @@
     const list = el('div', 'ls-list mk-list'); right.appendChild(list);
     function draw() {
       const all = D.marks; const kept = all.filter((m) => m.decision === 'keep');
-      stats.innerHTML = ''; [['Moments found', all.length], ['Kept', kept.length], ['Length kept', clock(kept.reduce((n, m) => n + (m.end - m.start), 0))], ['Still to decide', all.filter((m) => !m.decision).length]].forEach(([k, v]) => { const d = el('div', 'mm-stat'); d.appendChild(el('b', null, String(v))); d.appendChild(el('span', null, k)); stats.appendChild(d); });
+      stats.innerHTML = ''; [['Moments found', all.length], ['In the pool', kept.length], ['Length of the pool', clock(kept.reduce((n, m) => n + (m.end - m.start), 0))], ['Still to decide', all.filter((m) => !m.decision).length]].forEach(([k, v]) => { const d = el('div', 'mm-stat'); d.appendChild(el('b', null, String(v))); d.appendChild(el('span', null, k)); stats.appendChild(d); });
       let rows = all.filter((m) => (S.view === 'all' ? true : S.view === 'open' ? !m.decision : m.decision === S.view));
       if (S.sort === 'score') rows = rows.slice().sort((x, y) => y.score - x.score);
       shown.textContent = rows.length + (rows.length === 1 ? ' moment' : ' moments'); list.innerHTML = '';
@@ -66,7 +76,7 @@
       rows.forEach((m) => {
         const row = el('div', 'mk-row' + (m.decision ? ' d-' + m.decision : ''));
         const head = el('div', 'mk-head');
-        const t = el('button', 't', clock(m.start) + ' to ' + clock(m.end)); t.title = 'Play this moment'; t.addEventListener('click', () => play(m.start, m.end)); head.appendChild(t);
+        const t = el('button', 't', clock(m.start) + ' to ' + clock(m.end)); t.title = 'Play this moment'; t.addEventListener('click', () => { S.cur = m; if (S.pv) S.pv.lab.textContent = clock(m.start) + ' to ' + clock(m.end) + (m.scene ? '  ' + m.scene : ''); list.querySelectorAll('.mk-row').forEach((x) => x.classList.toggle('cur', x === row)); play(m.start, m.end); }); head.appendChild(t);
         head.appendChild(el('span', 'ls-how', Math.round(m.end - m.start) + ' s'));
         if (m.scene) head.appendChild(el('b', 'mk-scene', m.scene));
         m.why.forEach((w) => head.appendChild(el('span', 'tagchip', w)));
@@ -74,7 +84,20 @@
         const acts = el('div', 'mk-acts');
         const mk = (label, cls, decision) => { const bt = el('button', cls, label); bt.addEventListener('click', async () => { const x = await api.decide({ folder: S.folder, id: m.id, decision }); if (!x.ok) { note(x.error); return; } Object.assign(m, x.mark); draw(); }); acts.appendChild(bt); };
         if (!m.decision) { mk('Keep', '', 'keep'); mk('Drop', 'ghost', 'drop'); }
-        else { acts.appendChild(el('span', 'hint', (m.decision === 'keep' ? 'Kept by ' : 'Dropped by ') + cap(m.decidedBy) + (m.decision === 'keep' ? '. It is in the Cutter now.' : '.'))); if (m.decision === 'drop') mk('Undo', 'link', 'undo'); }
+        else { acts.appendChild(el('span', 'hint', (m.decision === 'keep' ? 'Kept by ' : 'Dropped by ') + cap(m.decidedBy) + (m.decision === 'keep' ? '. It is in the pool for Story Board.' : '.'))); mk('Undo', 'link', 'undo'); }
+        // lengthen or shorten, a few seconds at a time
+        const trim = el('div', 'mk-trim'); trim.appendChild(el('span', 'hint', 'Start'));
+        const nudge = (label, ds, de, title) => { const bt = el('button', 'ghost', label); bt.title = title; bt.addEventListener('click', async () => { const x = await api.adjust({ folder: S.folder, id: m.id, start: m.start + ds, end: m.end + de }); if (!x.ok) { note(x.error); return; } Object.assign(m, x.mark); S.cur = m; draw(); play(ds ? m.start : Math.max(m.start, m.end - 4), m.end); }); return bt; };
+        trim.appendChild(nudge('earlier', -3, 0, 'Start 3 seconds earlier')); trim.appendChild(nudge('later', 3, 0, 'Start 3 seconds later'));
+        trim.appendChild(el('span', 'hint', 'End')); trim.appendChild(nudge('earlier', 0, -3, 'End 3 seconds earlier')); trim.appendChild(nudge('later', 0, 3, 'End 3 seconds later'));
+        if (m.trimmedBy) trim.appendChild(el('span', 'hint', 'changed from ' + clock(m.foundStart) + ' to ' + clock(m.foundEnd)));
+        row.appendChild(trim);
+        // a note that travels with the moment to Story Board and the Cutter
+        const nt = el('div', 'mk-note'); const inp = el('input'); inp.type = 'text'; inp.maxLength = 200; inp.placeholder = 'Note for later (optional)'; inp.value = m.note || '';
+        const saveNote = async (val) => { const x = await api.adjust({ folder: S.folder, id: m.id, note: val }); if (x.ok) { Object.assign(m, x.mark); inp.value = m.note || ''; } };
+        inp.addEventListener('change', () => saveNote(inp.value)); inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') inp.blur(); });
+        ['Cut this down', 'Needs its setup', 'Good opening', 'Good ending', 'Callback', 'Sound bite'].forEach((q) => { const c = el('button', 'chip', q); c.addEventListener('click', () => { const cur = inp.value.trim(); inp.value = cur ? (cur.includes(q) ? cur : cur + '. ' + q) : q; saveNote(inp.value); }); nt.appendChild(c); });
+        nt.appendChild(inp); row.appendChild(nt);
         row.appendChild(acts); list.appendChild(row);
       });
     }

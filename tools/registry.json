@@ -44,7 +44,15 @@
       "id": "marker",
       "name": "Marker",
       "stage": "Shape the video",
-      "job": "Finds the moments worth keeping and says why. You keep or drop each one.",
+      "job": "Finds the moments worth keeping and says why. Keep puts a moment in the pool.",
+      "status": "ready",
+      "version": "0.2.0"
+    },
+    {
+      "id": "storyboard",
+      "name": "Story Board",
+      "stage": "Shape the video",
+      "job": "Turns the pool into the shape of a video: sections, in order, with what is missing named.",
       "status": "ready",
       "version": "0.1.0"
     },
@@ -57,26 +65,12 @@
       "version": "0.4.0"
     },
     {
-      "id": "picker",
-      "name": "Picker",
-      "stage": "Shape the video",
-      "job": "Proposes which moments make the video. We keep or kill.",
-      "status": "planned"
-    },
-    {
-      "id": "wish-list",
-      "name": "Wish List",
-      "stage": "Shape the video",
-      "job": "Works out the story of the video and what each part needs before it is built.",
-      "status": "planned"
-    },
-    {
       "id": "assembler",
       "name": "Assembler",
       "stage": "Shape the video",
       "job": "Turns the kept parts into one finished video file.",
       "status": "ready",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
       "id": "leveler",

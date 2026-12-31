@@ -1,0 +1,10 @@
+/* Story Board */
+.sb-list { padding: 10px; }
+.sb-sec { border: 1px solid var(--line); border-radius: 8px; background: #111512; margin-bottom: 10px; padding: 10px 12px; }
+.sb-head { display: grid; grid-template-columns: 30px 1fr auto auto auto; gap: 8px; align-items: center; }
+.sb-head .num { font: 700 18px var(--mono); color: var(--phos); } .sb-head input { padding: 6px 10px; font-weight: 600; } .sb-head button { padding: 4px 10px; font-size: 11px; }
+.sb-note { color: #ffd76a; font-size: 13px; margin: 6px 0 0 38px; }
+.sb-clip { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; align-items: baseline; padding: 7px 0 0 38px; }
+.sb-clip .t { all: unset; cursor: pointer; font: 12px var(--mono); color: var(--phos); } .sb-clip .txt { color: var(--mute); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-bridge { border: 1px dashed #6fd3ff; color: #6fd3ff; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
+.sb-summary { color: #e8efe9; margin-bottom: 6px; } .sb-warn { color: #ffd76a; }

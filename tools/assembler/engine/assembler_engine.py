@@ -13,7 +13,7 @@ import sys
 import time
 from fractions import Fraction
 
-ENGINE_VERSION = "0.1.0"
+ENGINE_VERSION = "0.2.0"
 AUDIO_RATE = 48000
 
 
@@ -58,7 +58,11 @@ def render(a, use_gpu):
     import numpy as np
     with open(a.plan, encoding="utf-8") as f:
         plan = json.load(f)
-    parts = sorted([(float(i["start"]), float(i["end"])) for i in plan.get("instructions", []) if i.get("type") == "section" and float(i["end"]) - float(i["start"]) >= 0.1])
+    secs = [i for i in plan.get("instructions", []) if i.get("type") == "section" and float(i["end"]) - float(i["start"]) >= 0.1]
+    # Story Board gives every part a place in the order. Without that, parts play in the order they were recorded.
+    ordered = bool(secs) and all(i.get("order") is not None for i in secs)
+    secs.sort(key=(lambda i: i["order"]) if ordered else (lambda i: float(i["start"])))
+    parts = [(float(i["start"]), float(i["end"])) for i in secs]
     if not parts:
         say("error", text="There are no kept parts in this project yet. Mark them in the Cutter first.")
         return 2

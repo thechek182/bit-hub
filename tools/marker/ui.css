@@ -6,3 +6,9 @@
 .mk-scene { color: #e8efe9; margin-right: 4px; }
 .mk-text { color: var(--mute); font-size: 13px; line-height: 1.5; margin: 8px 0; max-height: 4.6em; overflow: hidden; }
 .mk-acts { display: flex; gap: 8px; align-items: center; } .mk-acts button { padding: 7px 18px; } .mk-acts .hint { margin: 0; color: var(--mute); font-size: 12px; }
+
+.mk-preview { display: grid; grid-template-columns: auto 1fr; gap: 8px 10px; align-items: center; } .mk-preview button { padding: 8px 20px; } .mk-preview .hint { grid-column: 1 / 3; color: var(--mute); font-size: 12px; }
+.mk-pbar { height: 12px; background: #070908; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; cursor: pointer; } .mk-pbar div { height: 100%; width: 0; background: var(--phos); }
+.mk-row.cur { background: rgba(61,255,98,.05); }
+.mk-trim { display: flex; gap: 6px; align-items: center; margin: 4px 0 8px; } .mk-trim button { padding: 3px 9px; font-size: 11px; } .mk-trim .hint { margin: 0 2px 0 8px; color: var(--mute); font-size: 12px; } .mk-trim .hint:first-child { margin-left: 0; }
+.mk-note { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; } .mk-note input { flex: 1; min-width: 220px; padding: 6px 10px; } .mk-note .chip { padding: 3px 8px; font-size: 10px; }

@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.1.0';
+const TOOL_VERSION = '0.2.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -68,8 +68,8 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
   ipcMain.handle('marker:find', (e, folder) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const r = findMarks(folder); if (r.error) return { ok: false, error: r.error };
-    const old = {}; (((readJson(L(folder, 'marks.json')) || {}).marks) || []).forEach((m) => { if (m.decision) old[m.id] = m; });
-    const marks = r.marks.map((m) => (old[m.id] ? Object.assign(m, { decision: old[m.id].decision, decidedBy: old[m.id].decidedBy }) : m));
+    const old = {}; (((readJson(L(folder, 'marks.json')) || {}).marks) || []).forEach((m) => { if (m.decision || m.note || m.trimmedBy) old[m.id] = m; });
+    const marks = r.marks.map((m) => (old[m.id] ? Object.assign(m, old[m.id].trimmedBy ? { start: old[m.id].start, end: old[m.id].end, foundStart: old[m.id].foundStart, foundEnd: old[m.id].foundEnd, trimmedBy: old[m.id].trimmedBy, text: old[m.id].text } : {}, { decision: old[m.id].decision, decidedBy: old[m.id].decidedBy, note: old[m.id].note || null, noteBy: old[m.id].noteBy || null }) : m));
     writeJson(L(folder, 'marks.json'), { formatVersion: 1, layer: 'marks', addedBy: 'marker', toolVersion: TOOL_VERSION, created: new Date().toISOString(), runBy: s.user, used: r.used, marks });
     return { ok: true };
   });
@@ -83,20 +83,28 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
       sections: (plan.instructions || []).filter((i) => i.type === 'section').map((i) => ({ start: i.start, end: i.end })) };
   });
 
-  // Keep: the moment becomes a kept part in the edit plan (the same list the Cutter uses). Drop: it is recorded and nothing is cut.
+  // Keep means "this is good material". It goes into the pool that Story Board builds the video from. Nothing is cut here.
   ipcMain.handle('marker:decide', (e, { folder, id, decision }) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const d = readJson(L(folder, 'marks.json')); const m = d && (d.marks || []).find((x) => x.id === id); if (!m) return { ok: false, error: 'That moment is gone. Click "Find the moments" again.' };
-    const planFile = path.join(dirOf(folder), 'plan.json'); const plan = readJson(planFile) || { formatVersion: 1, instructions: [] };
-    const was = m.decision || null;
-    if (decision === 'keep' && was !== 'keep') {
-      const secs = (plan.instructions || []).filter((i) => i.type === 'section').map((i) => ({ start: i.start, end: i.end, by: i.decided_by, at: i.at })).concat([{ start: m.start, end: m.end, by: s.user, at: new Date().toISOString() }]).sort((a, b) => a.start - b.start);
-      const merged = []; secs.forEach((x) => { const last = merged[merged.length - 1]; if (last && x.start <= last.end) last.end = Math.max(last.end, x.end); else merged.push(x); });
-      plan.instructions = (plan.instructions || []).filter((i) => i.type !== 'section').concat(merged.map((x, n) => ({ id: 'section-' + String(n + 1).padStart(3, '0'), type: 'section', start: x.start, end: x.end, added_by: 'marker', decided_by: x.by, at: x.at, reason: 'Kept from a Marker moment' })));
-      writeJson(planFile, plan);
-    }
     m.decision = decision === 'undo' ? null : decision; m.decidedBy = decision === 'undo' ? null : s.user; writeJson(L(folder, 'marks.json'), d);
-    try { fs.mkdirSync(path.dirname(logFile()), { recursive: true }); fs.appendFileSync(logFile(), JSON.stringify({ at: new Date().toISOString(), by: s.user, project: folder, decision, seconds: +(m.end - m.start).toFixed(1), score: m.score, why: m.why, scene: m.scene, sceneTags: m.sceneTags, text: m.text.slice(0, 300) }) + '\n'); } catch (err) { /* learning log is best effort */ }
+    try { fs.mkdirSync(path.dirname(logFile()), { recursive: true }); fs.appendFileSync(logFile(), JSON.stringify({ at: new Date().toISOString(), by: s.user, project: folder, decision, seconds: +(m.end - m.start).toFixed(1), score: m.score, why: m.why, scene: m.scene, sceneTags: m.sceneTags, note: m.note || null, text: m.text.slice(0, 300) }) + '\n'); } catch (err) { /* learning log is best effort */ }
+    return { ok: true, mark: m };
+  });
+  // Lengthen or shorten a moment, or leave a note on it for Story Board and the Cutter.
+  ipcMain.handle('marker:adjust', (e, { folder, id, start, end, note }) => {
+    const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
+    const d = readJson(L(folder, 'marks.json')); const m = d && (d.marks || []).find((x) => x.id === id); if (!m) return { ok: false, error: 'That moment is gone.' };
+    if (start != null || end != null) {
+      const a = start != null ? Math.max(0, Number(start)) : m.start, b = end != null ? Number(end) : m.end;
+      if (!(b - a >= 1)) return { ok: false, error: 'A moment has to be at least a second long.' };
+      if (m.foundStart == null) { m.foundStart = m.start; m.foundEnd = m.end; }
+      m.start = +a.toFixed(2); m.end = +b.toFixed(2); m.trimmedBy = s.user;
+      const t = readJson(L(folder, 'transcript.json')); const said = ((t && t.segments) || []).filter((x) => x.kind === 'speech' && x.end > m.start && x.start < m.end);
+      m.text = said.map((x) => (x.speaker ? x.speaker.charAt(0).toUpperCase() + x.speaker.slice(1) : '?') + ': ' + x.text).join('  ').slice(0, 600);
+    }
+    if (note != null) { m.note = String(note).replace(/\s+/g, ' ').trim().slice(0, 200) || null; m.noteBy = m.note ? s.user : null; }
+    writeJson(L(folder, 'marks.json'), d);
     return { ok: true, mark: m };
   });
 };

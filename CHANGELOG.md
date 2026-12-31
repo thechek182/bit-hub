@@ -1,5 +1,12 @@
 # BiT Hub changelog
 
+## 0.17.0 - 2026-12-31
+- The Shape section is now three tools with three different jobs. Marker: what is good material. Story Board: what the video is. Cutter: how tight each piece is. Picker and Wish List are gone; their jobs are covered.
+- Marker 0.2.0: Keep now puts a moment in a pool. It no longer goes straight into the video. The preview plays only the moment you picked. Each moment can be lengthened or shortened, and can carry a note ("Cut this down", "Needs its setup", or your own words).
+- New tool: Story Board 0.1.0. It lays the pool out as sections in order and points out what looks missing: a joke without its setup, a part that runs long, a jump that needs a bridge. Move sections, rename them, take clips out, then "Send to the Cutter".
+- Assembler 0.2.0 makes the video in Story Board's order.
+- AI Handbook version 4: how Claude reworks a story board when asked ("make it shorter", "open with the boss fight").
+
 ## 0.16.1 - 2026-12-31
 - The "Look" section is renamed "Create": assets, intros, captions, text, overlays, colour and filters.
 
