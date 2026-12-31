@@ -96,23 +96,24 @@
     if (r.ok) { $('newName').value = ''; await window.hub.setCurrentProject(r.folder); loadProjects(); $('newMsg').textContent = 'Project made. Now add its recording below.'; }
   });
 
-  let senseTimer = null;
+  let senseTimers = [];
   async function loadTools() {
     const reg = await window.hub.listTools();
     const box = $('toolList');
     box.innerHTML = '';
+    senseTimers.forEach(clearInterval); senseTimers = [];
     const built = reg.tools.filter(t => t.status === 'ready').length;
     $('toolCount').textContent = built + ' of ' + reg.tools.length + ' built';
     reg.stages.forEach(stage => {
-      const tools = reg.tools.filter(t => t.stage === stage && t.id !== 'sense');
+      const tools = reg.tools.filter(t => t.stage === stage && !t.conductor);
       if (!tools.length) return;
       const h = el('h2', 'stagehead', stage); box.appendChild(h);
-      const sense = reg.tools.find(t => t.id === 'sense' && t.stage === stage && t.status === 'ready');
-      if (sense) {   // BiT Sense is not one of the tools: it runs the three below. It sits beside the heading.
-        const b = el('button', 'sensebtn', 'BiT Sense'); b.title = sense.job; const st = el('span', 'sensestate', '');
-        b.addEventListener('click', () => window.hub.openTool('sense')); h.appendChild(b); h.appendChild(st);
-        const paint = async () => { const cur = await window.hub.currentProject(); const r = await window.hub.sense.summary(cur); b.className = 'sensebtn s-' + r.state; st.textContent = cur ? (r.text ? r.text + ' for "' + cur + '"' : '') : 'Pick a project on the Projects screen'; };
-        paint(); senseTimer && clearInterval(senseTimer); senseTimer = setInterval(paint, 8000); window.addEventListener('focus', paint);
+      const sense = reg.tools.find(t => t.conductor && t.stage === stage && t.status === 'ready');
+      if (sense) {   // A conductor (BiT Sense, BiT Form) is not one of the tools: it runs the ones below. It sits beside the heading.
+        const b = el('button', 'sensebtn', sense.name); b.title = sense.job; const st = el('span', 'sensestate', '');
+        b.addEventListener('click', () => window.hub.openTool(sense.id)); h.appendChild(b); h.appendChild(st);
+        const paint = async () => { const cur = await window.hub.currentProject(); const r = await window.hub[sense.id].summary(cur); b.className = 'sensebtn s-' + r.state; st.textContent = cur ? (r.text ? r.text + ' for "' + cur + '"' : '') : 'Pick a project on the Projects screen'; };
+        paint(); senseTimers.push(setInterval(paint, 8000)); window.addEventListener('focus', paint);
       }
       const grid = el('div', 'tiles');
       tools.forEach(t => {

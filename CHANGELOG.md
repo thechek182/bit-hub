@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.21.0 - 2026-12-31
+- New: BiT Form 0.1.0, the conductor for the Shape section. It sits beside the "Shape the video" heading, like BiT Sense does for understanding. One checklist for an episode: outline, direction, moments, picking, ideas, sending, making. It runs what can run, and says what is waiting on you and what is waiting on Claude.
+- It goes back and forth: new moments from Marker call for a new pick, and a changed board calls for sending again.
+- AI Handbook version 8.
+
 ## 0.20.0 - 2026-12-31
 - Story Board 0.4.0 has tabs: Episode goals, Outline, Ideas, Notes. No more one long column.
 - New tab, Episode goals: what kind of episode this is, the point of it in a sentence, what to play up and what to play down. This is the direction everything else is picked to serve. Claude can leave its own read there for you to accept or rewrite.

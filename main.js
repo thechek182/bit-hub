@@ -493,6 +493,7 @@ require('./tools/watcher/main').register({ app, ipcMain, shell, readSettings, wr
 require('./tools/sense/main').register({ ipcMain, readSettings, writeSettings, readJson });
 require('./tools/marker/main').register({ ipcMain, readSettings, writeSettings, readJson });
 require('./tools/storyboard/main').register({ ipcMain, readSettings, writeSettings, readJson });
+require('./tools/form/main').register({ ipcMain, readSettings, writeSettings, readJson });
 require('./tools/cutter/main').register({ ipcMain, readSettings, writeSettings, readJson });
 require('./tools/assembler/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson });
 

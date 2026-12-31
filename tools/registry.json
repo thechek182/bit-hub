@@ -14,7 +14,8 @@
       "stage": "Understand the footage",
       "job": "Runs Mumble, Listener and Watcher in the right order, so each helps the others.",
       "status": "ready",
-      "version": "0.3.0"
+      "version": "0.3.0",
+      "conductor": true
     },
     {
       "id": "mumble",
@@ -39,6 +40,15 @@
       "job": "Finds the laughs, the quiet stretches, the loud moments and the swears.",
       "status": "ready",
       "version": "0.1.1"
+    },
+    {
+      "id": "form",
+      "name": "BiT Form",
+      "stage": "Shape the video",
+      "job": "Runs Story Board, Marker, Cutter and Assembler back and forth, and says what is waiting on whom.",
+      "status": "ready",
+      "version": "0.1.0",
+      "conductor": true
     },
     {
       "id": "storyboard",

@@ -43,6 +43,13 @@ contextBridge.exposeInMainWorld('hub', {
     decide: (o) => ipcRenderer.invoke('marker:decide', o),
     adjust: (o) => ipcRenderer.invoke('marker:adjust', o)
   },
+  form: {
+    status: () => ipcRenderer.invoke('form:status'),
+    remember: (folder) => ipcRenderer.invoke('form:remember', folder),
+    projects: () => ipcRenderer.invoke('form:projects'),
+    state: (folder) => ipcRenderer.invoke('form:state', folder),
+    summary: (folder) => ipcRenderer.invoke('form:summary', folder)
+  },
   sense: {
     status: () => ipcRenderer.invoke('sense:status'),
     remember: (folder) => ipcRenderer.invoke('sense:remember', folder),

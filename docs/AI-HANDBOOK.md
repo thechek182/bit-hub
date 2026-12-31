@@ -1,6 +1,6 @@
 # BiT Hub AI Handbook
 
-Version 7, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
+Version 8, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
 
 ## What this is
 
@@ -129,6 +129,8 @@ Answer the ones you can. Change only `status`, `answer`, `evidence` and `answere
 `status` is `open`, `answered`, or `for-person` (you looked and could not tell: a person has to decide).
 
 ## Shaping the video: the story board comes first
+
+**BiT Form** is the checklist for this section, as BiT Sense is for understanding. It shows the person what is done and what is waiting. When it says "Needs Claude" on "Pick the moments", that is you: pick against the direction and write a reason for each clip, as described below. It counts the reasons you write in each section's `why`, so without them it will keep saying you have not picked.
 
 Three tools decide what the video is. The order matters.
 
