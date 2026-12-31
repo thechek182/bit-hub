@@ -99,3 +99,7 @@
 .mm-wordmenu button { text-align: left; padding: 8px 12px; }
 .mm-wordmenu button.link { padding: 2px 0; }
 .mm-checkhint { color: var(--mute); font-size: 13px; margin: 0 0 10px; }
+
+.spotacts { display: none; gap: 8px; align-items: center; }
+body.spotmode .spotacts { display: inline-flex; }
+body.spotmode .mm-line .acts > button.ok, body.spotmode .mm-line .acts > button.noisebtn { display: none; }

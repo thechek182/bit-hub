@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.10.0"
+ENGINE_VERSION = "0.11.0"
 SR = 16000
 
 
@@ -398,6 +398,15 @@ def mark_bleed(tracks, louder_by=8.0, hop=320):
     return total
 
 
+def track_level(tr, a, b, hop=320):
+    import numpy as np
+    step = hop / SR
+    i0 = max(0, int((a - tr["t0"]) / step)); i1 = min(len(tr["db"]), int((b - tr["t0"]) / step) + 1)
+    if i1 <= i0:
+        return -120.0
+    return float(10.0 * np.log10(np.mean(np.power(10.0, tr["db"][i0:i1] / 10.0))))
+
+
 def load_model(name):
     from faster_whisper import WhisperModel
     import numpy as np
@@ -496,6 +505,7 @@ def cmd_transcribe(a):
     bleed_cfg = memory.get("bleed", {})
     bled = mark_bleed(done_tracks, float(bleed_cfg.get("otherMicLouderByDb", 8.0)))
     share = float(bleed_cfg.get("lineShare", 0.6))
+    faint_by = float(bleed_cfg.get("lineFaintByDb", 10.0))
     for tr in done_tracks:
         for ws in split_lines(tr["words"]):
             flag_phantoms(ws)
@@ -506,6 +516,17 @@ def cmd_transcribe(a):
                 kind = "sound"   # nobody talks at 12 words a second: the model made up words for a short noise
             elif any(re.search(r"[^\x00-\x7f]", w["w"]) and not re.search(r"[\u2018\u2019\u201c\u201d\u2014\u2013\u2026]", w["w"]) for w in ws):
                 kind = "sound"   # the model drifted into another alphabet: it is noise, not speech
+            if kind == "speech":
+                # The other mic is far louder for this whole line while that person is talking: probably their voice leaking in.
+                own = track_level(tr, ws[0]["start"], ws[-1]["end"])
+                for o in done_tracks:
+                    if o is tr or track_level(o, ws[0]["start"], ws[-1]["end"]) - own < faint_by:
+                        continue
+                    if any(x["start"] < ws[-1]["end"] and x["end"] > ws[0]["start"] for x in o["words"]):
+                        for w in ws:
+                            if not w.get("bleed"):
+                                w["faint"] = True
+                        break
             lines.append({"speaker": tr["who"], "track": tr["idx"], "start": ws[0]["start"], "end": ws[-1]["end"],
                           "kind": kind, "text": " ".join(w["w"] for w in ws), "words": ws})
     if bled:
@@ -545,6 +566,9 @@ def cmd_transcribe(a):
                 continue
             chk = memory.get("check", {})
             if w.get("bleed"):
+                continue
+            if w.get("faint") or (len(s["words"]) == 1 and w["p"] < chk.get("oneWordLineBelow", 0)):
+                unsure += 1
                 continue
             if w.get("phantom") or w["p"] < (chk.get("firstWordBelow", 0.08) if i == 0 else chk.get("otherWordsBelow", 0.15)) or (w.get("quiet") and w["p"] < chk.get("quietUnlessAbove", 0.5)):
                 unsure += 1

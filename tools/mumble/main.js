@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.12.0';
+const TOOL_VERSION = '0.13.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -389,7 +389,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     while (i < n && j < m) {
       if (a[i] && a[i] === b[j]) {
         block(bi, i, bj, j);
-        const w = Object.assign({}, old[i], { w: tokens[j], p: 1 }); if (w.p0 == null) w.p0 = old[i].p; delete w.auto; delete w.quiet; delete w.phantom;
+        const w = Object.assign({}, old[i], { w: tokens[j], p: 1 }); if (w.p0 == null) w.p0 = old[i].p; delete w.auto; delete w.quiet; delete w.phantom; delete w.faint;
         if (old[i].w !== tokens[j]) { w.by = user; if (!w.was) w.was = old[i].w; }
         out.push(w); i++; j++; bi = i; bj = j;
       } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
@@ -512,7 +512,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
       if (same) { if (to !== w.w) { w.was = w.w; w.w = to; } w.ok = s.user; kept++; spk['='] = (spk['='] || 0) + 1; }
       else { w.was = w.w; w.w = to; w.by = s.user; changed++; const r = trimPunct(to); spk[r] = (spk[r] || 0) + 1; }
       logEvent({ type: same ? 'word-right' : 'word-fix', project: folder, speaker: seg.speaker, word: key, from: w.was || w.w, to, p: w.p0, quiet: !!w.quiet, line: seg.text.slice(0, 160) });
-      w.p = 1; delete w.quiet; delete w.phantom;
+      w.p = 1; delete w.quiet; delete w.phantom; delete w.faint;
       seg.text = seg.words.map((x) => x.w).join(' ');
     });
     if (kept && !changed) t.segments.forEach((seg) => { if (!tally[seg.speaker]) return; seg.words.forEach((w) => { if (!w.by && !w.ok && bare(w.w) === key) { if (w.p0 == null) w.p0 = w.p; w.ok = s.user; w.p = 1; } }); });
@@ -533,6 +533,33 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   });
 
   // "This line is right as it is."
+  // Spot check: 30 random lines nobody has touched and Mumble did not flag. The answers measure what slips through.
+  function flaggedWord(w, seg, i) {
+    const b = bare(w.w);
+    if (w.by || w.ok || w.bleed || !b || FILLERS.has(b) || NOISY.test(b)) return false;
+    if (w.phantom || w.faint) return true;
+    if (seg.words.length === 1 && w.p < (TCHECK.oneWordLineBelow || 0)) return true;
+    if (w.p < (i === 0 ? TCHECK.firstWordBelow : TCHECK.otherWordsBelow)) return true;
+    return !!(w.quiet && w.p < TCHECK.quietUnlessAbove);
+  }
+  ipcMain.handle('mumble:spot', (e, { folder, action, segId, right }) => {
+    const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
+    const file = transcriptFile(folder); const t = readJson(file); if (!t) return { ok: false, error: 'No transcript.' };
+    if (action === 'start') {
+      const pool = t.segments.filter((seg) => seg.kind === 'speech' && !seg.checked && !seg.edits && !seg.words.some((w, i) => w.by || w.ok || flaggedWord(w, seg, i)));
+      if (pool.length < 5) return { ok: false, error: 'There are not enough unchecked lines left for a spot check.' };
+      const pick = pool.map((seg) => [Math.random(), seg]).sort((a, b) => a[0] - b[0]).slice(0, 30).map((x) => x[1]).sort((a, b) => a.start - b.start);
+      t.spotCheck = { ids: pick.map((x) => x.id), answers: {}, pool: pool.length, by: s.user, at: new Date().toISOString() };
+    } else if (action === 'answer') {
+      const seg = t.segments.find((x) => x.id === segId); if (!seg || !t.spotCheck || !t.spotCheck.ids.includes(segId)) return { ok: false, error: 'That line is not in the spot check.' };
+      t.spotCheck.answers[segId] = { right: !!right, by: s.user };
+      logEvent({ type: 'spot', project: folder, speaker: seg.speaker, right: !!right, line: seg.text.slice(0, 200), seconds: +(seg.end - seg.start).toFixed(2), words: seg.words.map((w) => ({ w: w.w, p: w.p, q: w.quiet ? 1 : 0 })) });
+      if (right) seg.checked = s.user;
+    } else return { ok: false, error: 'Unknown action.' };
+    fs.writeFileSync(file, JSON.stringify(t));
+    return { ok: true, spotCheck: t.spotCheck };
+  });
+
   // One underlined word: "it's right" or "not said". Leaves the rest of the line alone.
   ipcMain.handle('mumble:wordAction', (e, { folder, segId, index, action }) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
@@ -541,7 +568,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const p = w.p0 != null ? w.p0 : w.p;
     if (action === 'right') {
       logEvent({ type: 'word-right', project: folder, speaker: seg.speaker, word: bare(w.w), from: w.w, to: w.w, p, quiet: !!w.quiet, line: seg.text.slice(0, 160), one: 1 });
-      if (w.p0 == null) w.p0 = w.p; w.ok = s.user; w.p = 1; delete w.quiet; delete w.phantom;
+      if (w.p0 == null) w.p0 = w.p; w.ok = s.user; w.p = 1; delete w.quiet; delete w.phantom; delete w.faint;
     } else if (action === 'remove') {
       logEvent({ type: 'word-not-said', project: folder, speaker: seg.speaker, word: bare(w.w), from: w.w, p, quiet: !!w.quiet, phantom: !!w.phantom, d: +(w.end - w.start).toFixed(2), at0: index === 0, line: seg.text.slice(0, 160) });
       if (seg.words.length === 1) { seg.wasKind = seg.kind; seg.kind = 'sound'; seg.noiseBy = s.user; seg.checked = s.user; }
@@ -577,7 +604,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const v = loadMemory(); let changed = false;
     seg.words.forEach((w) => {
       if (w.p0 == null) w.p0 = w.p;
-      if (w.quiet || w.phantom) { delete w.quiet; delete w.phantom; w.p = 1; }
+      if (w.quiet || w.phantom || w.faint) { delete w.quiet; delete w.phantom; delete w.faint; w.p = 1; }
       if (w.p < 0.3) {
         const k = bare(w.w);
         if (k.length > 3 && !['okay', 'yeah', 'whoa'].includes(k)) { learn(v, 'known', seg.speaker, k, trimPunct(w.w), s.user); changed = true; }

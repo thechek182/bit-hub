@@ -1,5 +1,11 @@
 # BiT Hub changelog
 
+## 0.6.8 - 2026-12-30
+- Mumble 0.13.0, from Trevor's full review of Ultimate Drummer.
+- Spot check: a new filter that picks 30 random lines Mumble did not flag and nobody has touched. Mark each Right or Wrong. At the end it tells you roughly how many mistakes are slipping through unflagged.
+- One-word lines Mumble was less than half sure of are now in "To check". These were the easiest to mishear ("Heads.", "Period.", "Hefty!").
+- A line where the other microphone is much louder while that person is talking is now flagged: it is probably their voice leaking in.
+
 ## 0.6.7 - 2026-12-30
 - Mumble 0.12.0: click an underlined word and Mumble asks about that word only: "Yes, it's right", "No, nothing was said" (removes just that word) or "It was a different word".
 - The line buttons are renamed so they cannot be mistaken for word buttons: "Whole line is right" and "Whole line is noise".

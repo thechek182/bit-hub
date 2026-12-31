@@ -188,7 +188,8 @@
   // - a phrase speech models are known to invent always counts
   const needsCheck = (w, seg, i) => {
     if (w.by || w.ok || w.bleed || !seg || seg.kind !== 'speech' || isFiller(w)) return false;
-    if (w.phantom) return true;
+    if (w.phantom || w.faint) return true;
+    if (seg.words.length === 1 && w.p < (CHECK.oneWordLineBelow || 0)) return true;
     if (w.p < (i === 0 ? CHECK.firstWordBelow : CHECK.otherWordsBelow)) return true;
     return !!(w.quiet && w.p < CHECK.quietUnlessAbove);
   };
@@ -207,6 +208,8 @@
       const soft = w.p < 0.3 && isFiller(w); const chk = needsCheck(w, seg, i);
       const sp = el('span', 'w' + (chk ? ' unsure' : '') + (w.bleed ? ' bleedw' : '') + (soft ? ' soft' : '') + (w.by ? ' fixed' : '') + (w.auto ? ' auto' : ''), w.w);
       sp.title = w.by ? 'Changed by ' + cap(w.by) + (w.was ? ' (was "' + w.was + '")' : '') : (w.auto ? 'Corrected automatically from an earlier fix (was "' + w.was + '")' : (chk && w.phantom ? 'Speech software is known to invent this phrase when it hears noise. It was probably not said.' : chk && w.quiet ? 'There is no sound at this point on ' + cap(seg.speaker) + '\'s track. This word may not have been said.' : chk ? 'Mumble is not sure about this word.' : (soft ? 'Unclear, but it is just a filler word.' : '')));
+      if (chk && w.faint) sp.title = 'The other microphone is much louder here. This may be the other person, picked up faintly by this mic.';
+      else if (chk && seg.words.length === 1 && !w.phantom && !w.quiet) sp.title = 'A one-word line Mumble was not sure of. These are easy to mishear.';
       sp.dataset.i = i;
       txt.appendChild(sp); txt.appendChild(document.createTextNode(' '));
     });
@@ -434,6 +437,7 @@
 
   function visible(seg) {
     if (S.filter === 'unsure' && !lineNeedsCheck(seg)) return false;
+    if (S.filter === 'spot' && !(S.data.spotCheck && S.data.spotCheck.ids.includes(seg.id))) return false;
     if (S.filter === 'reactions' && !isReaction(seg)) return false;
     if (S.filter === 'kept' && !S.kept[seg.id]) return false;
     if (S.filter === 'sounds' && (seg.kind === 'speech' || seg.kind === 'bleed')) return false;
@@ -443,9 +447,38 @@
     if (S.query && !seg.text.toLowerCase().includes(S.query)) return false;
     return true;
   }
+  // Spot check: random lines Mumble did not flag. Right / Wrong on each gives a real miss rate.
+  function spotSummary() {
+    const sc = S.data.spotCheck; if (!sc) return '';
+    const a = Object.values(sc.answers || {}); const wrong = a.filter((x) => !x.right).length; const n = sc.ids.length;
+    if (a.length < n) return 'Spot check: ' + a.length + ' of ' + n + ' answered. Play each line and say if every word is right.';
+    return 'Spot check done: ' + wrong + ' of ' + n + ' had a mistake. That suggests about ' + Math.round(100 * wrong / n) + '% of the ' + sc.pool + ' lines Mumble did not flag have one.';
+  }
+  function drawSpot(seg) {
+    const row = S.rows[seg.id]; if (!row) return; const sc = S.data.spotCheck;
+    let box = row.querySelector('.spotacts'); if (box) box.remove();
+    if (!sc || !sc.ids.includes(seg.id)) return;
+    box = el('span', 'spotacts'); const ans = (sc.answers || {})[seg.id];
+    if (ans) box.appendChild(el('span', 'tag2', ans.right ? 'right' : 'had a mistake'));
+    else [['Right', true], ['Wrong', false]].forEach(([label, right]) => {
+      const b = el('button', right ? 'ok' : 'noisebtn', label); b.title = right ? 'Every word in this line is correct.' : 'Something in this line is wrong. The line opens so you can fix it.';
+      b.addEventListener('click', async () => {
+        const x = await api.spot({ folder: S.folder, action: 'answer', segId: seg.id, right }); if (!x.ok) { note(x.error); return; }
+        S.data.spotCheck = x.spotCheck; saved(); drawSpot(seg); $('mmShown').textContent = spotSummary(); if (!right) editLine(row, seg, null);
+      });
+      box.appendChild(b);
+    });
+    row.querySelector('.acts').prepend(box);
+  }
+  async function startSpot(again) {
+    if (!S.data.spotCheck || again) { const x = await api.spot({ folder: S.folder, action: 'start' }); if (!x.ok) { note(x.error); return false; } S.data.spotCheck = x.spotCheck; saved(); }
+    S.data.segments.forEach(drawSpot); return true;
+  }
   function applyFilter() {
     let shown = 0;
     S.data.segments.forEach((seg) => { const v = visible(seg); S.rows[seg.id].hidden = !v; if (v) shown++; });
+    document.body.classList.toggle('spotmode', S.filter === 'spot');
+    if (S.filter === 'spot') { $('mmShown').textContent = spotSummary(); return; }
     $('mmShown').textContent = (shown === S.data.segments.length ? '' : shown + ' of ' + S.data.segments.length + ' lines') + (S.filter === 'unsure' && shown ? '  -  Mumble is only unsure of the underlined words. Click one to answer for just that word.' : '');
   }
   function showTranscript(r, afterWordCheck) {
@@ -479,8 +512,8 @@
     const search = el('input'); search.type = 'text'; search.placeholder = 'Search the transcript'; filters.appendChild(search);
     const speakers = [...new Set(S.data.segments.map((s) => s.speaker))];
     const hasBleed = S.data.segments.some((x) => x.kind === 'bleed' || x.words.some((w) => w.bleed));
-    const chips = [['all', 'All'], ['unsure', 'To check'], ['kept', 'Must-keep'], ['reactions', 'Reactions'], ['sounds', 'Sounds']].concat(hasBleed ? [['bleed', 'Mic bleed']] : []).concat(speakers.map((s) => [s, cap(s)]));
-    chips.forEach(([k, t]) => { const c = el('button', 'chip' + (k === 'all' ? ' on' : ''), t); c.addEventListener('click', () => { S.filter = k; filters.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); applyFilter(); }); filters.appendChild(c); });
+    const chips = [['all', 'All'], ['unsure', 'To check'], ['spot', 'Spot check'], ['kept', 'Must-keep'], ['reactions', 'Reactions'], ['sounds', 'Sounds']].concat(hasBleed ? [['bleed', 'Mic bleed']] : []).concat(speakers.map((s) => [s, cap(s)]));
+    chips.forEach(([k, t]) => { const c = el('button', 'chip' + (k === 'all' ? ' on' : ''), t); c.addEventListener('click', async () => { if (k === 'spot') { const sc = S.data.spotCheck; const done = sc && Object.keys(sc.answers || {}).length >= sc.ids.length; if (!(await startSpot(done && S.filter === 'spot' && confirm('Start a new spot check with 30 different lines?')))) return; } S.filter = k; filters.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); applyFilter(); }); filters.appendChild(c); });
     const shown = el('span', 'hint'); shown.id = 'mmShown'; shown.style.margin = '0 0 0 8px'; filters.appendChild(shown);
     search.addEventListener('input', () => { S.query = search.value.trim().toLowerCase(); applyFilter(); });
     right.appendChild(filters);
