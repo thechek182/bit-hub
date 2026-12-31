@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.11.0 - 2026-12-31
+- Scene log. A project can now have a scene log: what is on screen, start to finish (title screen, character creator, intro story, each boss, each shop...). For now Claude writes it by looking at Watcher's stills.
+- Cutter 0.2.0 uses it: a coloured scene bar under the timeline, and a heading above each scene's lines saying what is on screen, with "Keep this scene".
+- Watcher 0.1.1 uses it: each quiet stretch says which scene it is in and what was on screen.
+
 ## 0.10.1 - 2026-12-31
 - Mumble 0.15.0: the first link between tools. Words read off the screen for a project (names typed in a character creator, a boss's name on a health bar, menu labels) are handed to Mumble. It listens for them when transcribing, spells them the way the screen does, and stops asking about them in the word check.
 

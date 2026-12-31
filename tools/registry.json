@@ -22,7 +22,7 @@
       "stage": "Understand the footage",
       "job": "Looks at the picture: moving or frozen, and a still of every moment that matters.",
       "status": "ready",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "id": "listener",
@@ -45,7 +45,7 @@
       "stage": "Shape the video",
       "job": "Start, stop, keep what is between.",
       "status": "ready",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
       "id": "picker",

@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.1.0';
+const TOOL_VERSION = '0.2.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -32,11 +32,13 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const media = path.join(projectDir(folder), 'source', file);
     const plan = readJson(planFile(folder)) || { formatVersion: 1, instructions: [] };
     const listener = readJson(path.join(projectDir(folder), 'layers', 'listener.json'));
+    const scenes = readJson(path.join(projectDir(folder), 'layers', 'scenes.json'));
     return {
       ok: true, mediaUrl: pathToFileURL(media).href, file, isVideo: !['.wav', '.mp3', '.m4a', '.flac'].includes(path.extname(media).toLowerCase()),
       sections: (plan.instructions || []).filter((i) => i.type === 'section').map((i) => ({ start: i.start, end: i.end, by: i.decided_by })),
       keeps: (plan.instructions || []).filter((i) => i.type === 'keep' && i.locked).map((i) => ({ start: i.start, end: i.end, segment: i.segment })),
       lines: t && Array.isArray(t.segments) ? t.segments.filter((s) => s.kind === 'speech' || s.kind === 'laugh' || s.kind === 'reaction').map((s) => ({ id: s.id, start: s.start, end: s.end, speaker: s.speaker, kind: s.kind, text: s.text })) : null,
+      scenes: scenes && Array.isArray(scenes.scenes) ? scenes.scenes.map((x) => ({ start: x.start, end: x.end, kind: x.kind, title: x.title, onScreen: x.onScreen })) : null, scenesFrom: scenes ? scenes.addedBy : null,
       deadAir: listener && Array.isArray(listener.events) ? listener.events.filter((x) => x.type === 'deadair').map((x) => ({ start: x.start, end: x.end })) : null
     };
   });

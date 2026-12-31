@@ -13,3 +13,5 @@
 .wt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; padding: 12px; }
 .wt-cell .wt-still { width: 100%; }
 .wt-cap { font: 11px var(--mono); color: var(--mute); margin-top: 4px; }
+
+.wt-scene { color: #e8efe9; }

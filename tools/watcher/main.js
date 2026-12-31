@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.1.0';
+const TOOL_VERSION = '0.1.1';
 
 exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings, readJson }) {
   // Watcher borrows the private Python that Mumble sets up.
@@ -40,8 +40,9 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const t = readJson(transcriptFile(folder));
     let stale = false;   // Listener ran again after Watcher: the quiet stretches may have moved
     try { stale = fs.statSync(listenerFile(folder)).mtimeMs > fs.statSync(layerFile(folder)).mtimeMs + 1000; } catch (err) { stale = false; }
+    const sc = readJson(path.join(projectDir(folder), 'layers', 'scenes.json'));
     const haveStills = fs.existsSync(stillsDir(folder)) && layer.stills.length > 0 && fs.existsSync(path.join(stillsDir(folder), layer.stills[0].file));
-    return { ok: true, layer, stale, haveStills, stillsUrl: pathToFileURL(stillsDir(folder)).href + '/', mediaUrl: fs.existsSync(media) ? pathToFileURL(media).href : null,
+    return { ok: true, layer, stale, haveStills, scenes: sc && Array.isArray(sc.scenes) ? sc.scenes : [], stillsUrl: pathToFileURL(stillsDir(folder)).href + '/', mediaUrl: fs.existsSync(media) ? pathToFileURL(media).href : null,
       lines: t && Array.isArray(t.segments) ? t.segments.filter((s) => s.kind === 'speech').map((s) => ({ start: s.start, end: s.end, speaker: s.speaker, text: s.text })) : [] };
   });
   ipcMain.handle('watcher:showStills', (e, folder) => { if (fs.existsSync(stillsDir(folder))) shell.openPath(stillsDir(folder)); return { ok: true }; });

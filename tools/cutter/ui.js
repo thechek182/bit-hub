@@ -53,6 +53,9 @@
     const bar = el('div', 'ct-bar'); bar.title = 'The whole recording, left to right. Green is kept. Click to jump there.';
     bar.addEventListener('click', (e) => { if (!S.dur) return; const r = bar.getBoundingClientRect(); stopPreview(); v.currentTime = S.dur * (e.clientX - r.left) / r.width; });
     left.appendChild(bar); S.bar = bar;
+    if (d.scenes) {   // the scene log: what is on screen, start to finish
+      const sb = el('div', 'ct-scenebar'); sb.title = 'The scenes of the recording. Hover for what is on screen. Click to jump there.'; left.appendChild(sb); S.sceneBar = sb;
+    }
 
     const marks = el('div', 'ct-marks');
     const bStart = el('button', null, 'Start here'); bStart.title = 'A part to keep starts at this moment (key: I)';
@@ -69,11 +72,23 @@
     work.appendChild(left);
 
     const right = el('div', 'mm-right');
-    if (d.lines) {
+    if (d.lines || d.scenes) {
+      right.appendChild(el('div', 'ct-hint', (d.scenes ? 'The scene headings say what is on screen. "Keep this scene" keeps all of it. ' : '') + (d.lines ? '' : 'This project has no transcript yet, so only the scenes are listed.')));
+    }
+    if (d.lines || d.scenes) {
       right.appendChild(el('div', 'ct-hint', 'Every line from Mumble. Click a line to jump to it. "Start" and "Stop" on a line put the cut exactly at the edge of that line, so no word gets clipped.'));
       const box = el('div', 'ct-lines'); const frag = document.createDocumentFragment();
       const kept = {}; (d.keeps || []).forEach((k) => { kept[k.segment] = true; });
-      d.lines.forEach((ln) => {
+      let si = 0; const scenes = d.scenes || [];
+      const heading = (sc) => {
+        const h = el('div', 'ct-scene k-' + sc.kind.replace(/\s+/g, '-'));
+        const t = el('button', 't', clock(sc.start)); t.addEventListener('click', () => { stopPreview(); v.currentTime = sc.start; v.play().catch(() => {}); }); h.appendChild(t);
+        const mid = el('div', 'what'); mid.appendChild(el('b', null, sc.title)); mid.appendChild(el('span', 'kind', sc.kind + ', ' + clock(sc.end - sc.start))); mid.appendChild(el('div', 'on', sc.onScreen)); h.appendChild(mid);
+        const k = el('button', 'link', 'Keep this scene'); k.title = 'Keep everything from the start of this scene to its end. Scene edges are rough: adjust with Start and Stop on the lines.'; k.addEventListener('click', () => addSection(sc.start, sc.end)); h.appendChild(k);
+        frag.appendChild(h);
+      };
+      (d.lines || []).forEach((ln) => {
+        while (si < scenes.length && scenes[si].start <= ln.start) heading(scenes[si++]);
         const row = el('div', 'ct-line' + (kept[ln.id] ? ' must' : '')); row.dataset.start = ln.start;
         const t = el('button', 't', clock(ln.start)); t.addEventListener('click', () => { stopPreview(); v.currentTime = ln.start; v.play().catch(() => {}); }); row.appendChild(t);
         row.appendChild(el('span', 'spk ' + (ln.speaker || ''), cap(ln.speaker)));
@@ -84,6 +99,7 @@
         acts.appendChild(a); acts.appendChild(o); row.appendChild(acts);
         S.rows[ln.id] = { row, ln }; frag.appendChild(row);
       });
+      while (si < scenes.length) heading(scenes[si++]);
       box.appendChild(frag); right.appendChild(box); S.linesBox = box;
     } else {
       right.appendChild(el('div', 'empty', 'This project has no transcript yet. Cutter still works: play the recording and use "Start here" and "Stop here". If you run Mumble first, every line shows up here and you can cut exactly at the edge of a line.'));
@@ -111,6 +127,10 @@
       if (S.from != null) { const m = el('span', 'from'); m.style.left = (100 * S.from / dur) + '%'; bar.appendChild(m); }
       const head = el('span', 'head'); bar.appendChild(head); S.head = head; tick();
     }
+    if (S.sceneBar && dur && !S.sceneBar.children.length) (d.scenes || []).forEach((sc) => {
+      const m = el('button', 'k-' + sc.kind.replace(/\s+/g, '-')); m.style.left = (100 * sc.start / dur) + '%'; m.style.width = (100 * (sc.end - sc.start) / dur) + '%';
+      m.title = clock(sc.start) + '  ' + sc.title + '\n' + sc.onScreen; m.addEventListener('click', () => { stopPreview(); S.player.currentTime = sc.start; }); S.sceneBar.appendChild(m);
+    });
     S.pending.textContent = S.from != null ? 'A part starts at ' + clock(S.from) + '. Now mark where it stops.' : '';
     if (S.from != null) { const x = el('button', 'link', 'Forget this start'); x.addEventListener('click', () => { S.from = null; draw(); }); S.pending.appendChild(document.createTextNode(' ')); S.pending.appendChild(x); }
     S.bStart.classList.toggle('ghost', S.from != null); S.bStop.classList.toggle('ghost', S.from == null);

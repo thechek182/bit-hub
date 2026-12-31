@@ -109,8 +109,11 @@
           const t = el('button', 't', clock(g.start)); t.addEventListener('click', () => play(g.start - 2, g.end + 1)); head.appendChild(t);
           head.appendChild(el('span', 'ls-how', Math.round(g.end - g.start) + ' s quiet'));
           head.appendChild(el('span', 'ls-kind ' + (g.picture === 'moving' ? 'loud' : 'deadair'), 'screen ' + g.picture));
+          const mid = (g.start + g.end) / 2; const sc = (r.scenes || []).find((s) => s.start <= mid && mid < s.end);
+          if (sc) { head.appendChild(el('b', 'wt-scene', sc.title)); }
           const before = said(g.start - 8, g.start), after = said(g.end, g.end + 8);
           row.appendChild(head);
+          if (sc) row.appendChild(el('div', 'wt-said', 'On screen: ' + sc.onScreen));
           if (before) row.appendChild(el('div', 'wt-said', 'Before: ' + before));
           const strip = el('div', 'wt-strip'); if (r.haveStills) g.stills.forEach((f) => { const s = L.stills.find((x) => x.file === f); if (s) strip.appendChild(img(f, s.t)); }); row.appendChild(strip);
           if (after) row.appendChild(el('div', 'wt-said', 'After: ' + after));
