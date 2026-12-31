@@ -5,3 +5,4 @@ publish-keys.json
 crew-passes.json
 crew/.wrangler/
 crew/.dev.vars
+__pycache__/
