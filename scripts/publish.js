@@ -17,10 +17,16 @@ function newer(a, b) {
 }
 
 (async () => {
-  const keyFile = path.join(root, 'publish-keys.json');
-  if (!fs.existsSync(keyFile)) stop('publish-keys.json is missing. Copy publish-keys.example.json to publish-keys.json and fill it in.');
+  // Keys come from publish-keys.json on Trevor's PC, or from GitHub's secret store when GitHub publishes.
+  const auto = !!process.env.R2_ACCESS_KEY_ID;
   let keys;
-  try { keys = JSON.parse(fs.readFileSync(keyFile, 'utf8')); } catch (e) { stop('publish-keys.json is not valid. Check the quotes and commas.'); }
+  if (auto) {
+    keys = { accountId: process.env.R2_ACCOUNT_ID, accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY, bucket: process.env.R2_BUCKET || 'bit-hub-updates' };
+  } else {
+    const keyFile = path.join(root, 'publish-keys.json');
+    if (!fs.existsSync(keyFile)) stop('publish-keys.json is missing. Copy publish-keys.example.json to publish-keys.json and fill it in.');
+    try { keys = JSON.parse(fs.readFileSync(keyFile, 'utf8')); } catch (e) { stop('publish-keys.json is not valid. Check the quotes and commas.'); }
+  }
   for (const k of ['accountId', 'accessKeyId', 'secretAccessKey', 'bucket']) {
     if (!keys[k] || /paste/i.test(keys[k])) stop('publish-keys.json still needs a value for "' + k + '".');
   }
@@ -30,6 +36,7 @@ function newer(a, b) {
     const res = await fetch(publicUrl + '/latest.yml', { cache: 'no-store' });
     if (res.ok) {
       const m = (await res.text()).match(/^version:\s*(\S+)/m);
+      if (m && !newer(version, m[1]) && auto) { console.log('Version ' + m[1] + ' is already published. Nothing to do.'); return; }
       if (m && !newer(version, m[1])) stop('Version ' + m[1] + ' is already published. This copy is ' + version + '. The version number has to go up first.');
       if (m) console.log('Published now: ' + m[1] + '  ->  publishing: ' + version);
     } else if (res.status === 404) {

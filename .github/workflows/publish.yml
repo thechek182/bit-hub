@@ -1,0 +1,30 @@
+# Publishes BiT Hub to everyone's installed copy whenever the version number goes up on main.
+# Needs four repository secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET.
+name: Publish BiT Hub
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+concurrency: publish
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip until the keys are added
+        id: keys
+        shell: bash
+        run: if [ -n "$R2_ACCESS_KEY_ID" ]; then echo "have=yes" >> "$GITHUB_OUTPUT"; else echo "No keys added yet, so nothing was published."; fi
+      - uses: actions/setup-node@v4
+        if: steps.keys.outputs.have == 'yes'
+        with: { node-version: 22, cache: npm }
+      - if: steps.keys.outputs.have == 'yes'
+        run: npm ci
+      - if: steps.keys.outputs.have == 'yes'
+        run: node scripts/publish.js
