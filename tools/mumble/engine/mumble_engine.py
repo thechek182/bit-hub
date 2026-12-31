@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.7.0"
+ENGINE_VERSION = "0.8.0"
 SR = 16000
 
 
@@ -254,17 +254,27 @@ def split_lines(words):
 
 
 def apply_corrections(words, corrections):
+    """Apply learned word fixes.
+
+    A fix marked "always" came from the word check, where every place was changed the same way.
+    Any other fix is only a hint: it is used where the model itself was unsure, never on a word it heard clearly.
+    """
     fixed = 0
     for w in words:
         key = bare(w["w"])
-        if key in corrections:
-            lead = re.match(r"^[^A-Za-z0-9']*", w["w"]).group(0)
-            tail = re.search(r"[^A-Za-z0-9']*$", w["w"]).group(0)
-            right = corrections[key]
-            w["was"] = w["w"]
-            w["w"] = lead + right + tail
-            w["auto"] = True
-            fixed += 1
+        fix = corrections.get(key)
+        if not fix:
+            continue
+        if isinstance(fix, str):
+            fix = {"to": fix, "always": False}
+        if not fix.get("always") and w["p"] >= 0.5:
+            continue
+        lead = re.match(r"^[^A-Za-z0-9']*", w["w"]).group(0)
+        tail = re.search(r"[^A-Za-z0-9']*$", w["w"]).group(0)
+        w["was"] = w["w"]
+        w["w"] = lead + fix["to"] + tail
+        w["auto"] = True
+        fixed += 1
     return fixed
 
 

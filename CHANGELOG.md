@@ -1,5 +1,13 @@
 # BiT Hub changelog
 
+## 0.6.2 - 2026-12-30
+- Mumble 0.9.0. Fixes a serious learning bug. Trevor's transcript had "that" replaced with "power" 204 times, and about 670 words swapped in all.
+- Cause: when a line was edited, Mumble paired old and new words and treated each pair as a rule ("that" means "power"), then applied the rules to every matching word on the next transcription.
+- Everything learned that way has been forgotten, on every PC.
+- A line edit now teaches Mumble only when exactly one word was swapped for one similar-sounding word, and never for everyday words. Even then the fix is only used where Mumble was unsure.
+- A fix is applied everywhere only when it came from the word check with two or more places changed the same way.
+- New "What it has learned" screen lists every rule in plain words, with a Forget button.
+
 ## 0.6.1 - 2026-12-30
 - Mumble 0.8.0.
 - Word check now shows every place a word was heard, each with its own box. Change only the ones that are wrong, or put one fix in every box at once.

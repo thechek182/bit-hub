@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.8.0';
+const TOOL_VERSION = '0.9.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -289,21 +289,28 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   // speaker is a person, or "all" once the same thing has been learned for more than one person.
   function loadMemory() {
     const v = readJson(vocabFile()) || {};
-    if (v.formatVersion === 2 && Array.isArray(v.entries)) return v;
-    const m = { formatVersion: 2, entries: [], syncedAt: 0 };
-    (v.corrections || []).forEach((c) => m.entries.push({ id: 'fix:all:' + c.wrong, type: 'fix', speaker: 'all', wrong: c.wrong, right: c.right, by: c.by || 'unknown', at: Date.parse(c.at) || Date.now(), count: c.count || 1, dirty: true }));
+    if (v.formatVersion === 2 && Array.isArray(v.entries)) {
+      if ((v.cleaned || 0) < 2) {
+        // Versions before 0.9 learned word swaps from line edits and applied them everywhere. Those are all untrustworthy: forget them.
+        const now = Date.now();
+        v.entries.forEach((e) => { if (e.type === 'fix' && !e.deleted) { e.deleted = true; e.at = now; e.dirty = true; e.why = 'forgotten by the 0.9 clean-up'; } });
+        v.cleaned = 2; writeJson(vocabFile(), v);
+      }
+      return v;
+    }
+    const m = { formatVersion: 2, entries: [], syncedAt: 0, cleaned: 2 };   // old single-list fixes are not carried over: they came from the faulty learning
     (v.known || []).forEach((k) => m.entries.push({ id: 'known:all:' + k.word, type: 'known', speaker: 'all', word: k.word, as: k.as, by: k.by || 'unknown', at: Date.now(), count: k.count || 1, dirty: true }));
     return m;
   }
   const saveMemory = (m) => writeJson(vocabFile(), m);
-  function learn(m, type, speaker, key, value, user) {
+  function learn(m, type, speaker, key, value, user, always) {
     const now = Date.now();
     const other = type === 'watch' ? null : m.entries.find((e) => e.type === type && !e.deleted && (type === 'fix' ? e.wrong : e.word) === key && e.speaker !== speaker && e.speaker !== 'all' && (type !== 'fix' || e.right === value));
     const where = other ? 'all' : speaker;   // learned for a second person: it is a word, not an accent
     const id = type + ':' + where + ':' + key;
     let e = m.entries.find((x) => x.id === id);
     if (!e) { e = { id, type, speaker: where, by: user, count: 0 }; if (type === 'fix') e.wrong = key; else e.word = key; m.entries.push(e); }
-    if (type === 'fix') e.right = value; else if (type === 'known') e.as = value; else e.options = value;
+    if (type === 'fix') { e.right = value; e.always = !!always || (!!e.always && e.right === value); } else if (type === 'known') e.as = value; else e.options = value;
     e.count = (e.count || 0) + 1; e.at = now; e.by = user; e.dirty = true; delete e.deleted;
     if (other) { other.deleted = true; other.at = now; other.dirty = true; }
   }
@@ -312,7 +319,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     PEOPLE.forEach((p) => { fixes[p] = {}; known[p] = []; });
     m.entries.filter((e) => !e.deleted).forEach((e) => {
       if (!fixes[e.speaker]) return;
-      if (e.type === 'fix') { fixes[e.speaker][e.wrong] = e.right; known[e.speaker].push(e.right); }
+      if (e.type === 'fix') { if (!COMMON.has(e.wrong)) fixes[e.speaker][e.wrong] = { to: e.right, always: !!e.always }; known[e.speaker].push(e.right); }
       else if (e.type === 'known' && e.count >= 1) known[e.speaker].push(e.as);
     });
     return { fixes, known, leadIn: tuning.leadIn || '', fillers: tuning.fillers || [], check: TCHECK };
@@ -341,6 +348,13 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     }
   }
   ipcMain.handle('mumble:sync', () => syncMemory());
+  ipcMain.handle('mumble:learned', () => loadMemory().entries.filter((e) => !e.deleted).map((e) => ({ id: e.id, type: e.type, speaker: e.speaker, heard: e.wrong || e.word, writes: e.type === 'fix' ? e.right : (e.type === 'known' ? e.as : Object.keys(e.options || {}).filter((o) => o !== '=').join(' / ')), always: !!e.always, by: e.by, count: e.count || 1, at: e.at })).sort((x, y) => y.at - x.at));
+  ipcMain.handle('mumble:forget', (e, id) => {
+    const m = loadMemory(); const hit = m.entries.find((x) => x.id === id); if (!hit) return { ok: false };
+    hit.deleted = true; hit.at = Date.now(); hit.dirty = true; saveMemory(m); syncMemory().catch(() => {});
+    logEvent({ type: 'forget', id });
+    return { ok: true };
+  });
   ipcMain.handle('mumble:openLearning', () => { fs.mkdirSync(learningDir(), { recursive: true }); shell.openPath(learningDir()); return { ok: true }; });
   ipcMain.handle('mumble:memory', () => {
     const m = loadMemory(); const live = m.entries.filter((e) => !e.deleted);
@@ -379,11 +393,16 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
       } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
     }
     block(bi, n, bj, m);
-    return { words: out, learned };
+    // Only a clean swap teaches anything: exactly one word changed for one similar-sounding word, nothing else touched.
+    const sameLength = n === m; let diffs = 0;
+    if (sameLength) for (let k = 0; k < n; k++) if (a[k] !== b[k]) diffs++;
+    const alike = (x, y) => { const d = Array.from({ length: x.length + 1 }, (_, r) => [r].concat(new Array(y.length).fill(0))); for (let c = 0; c <= y.length; c++) d[0][c] = c; for (let r = 1; r <= x.length; r++) for (let c = 1; c <= y.length; c++) d[r][c] = Math.min(d[r - 1][c] + 1, d[r][c - 1] + 1, d[r - 1][c - 1] + (x[r - 1] === y[c - 1] ? 0 : 1)); return d[x.length][y.length] <= Math.max(1, Math.floor(Math.max(x.length, y.length) / 2)); };
+    const keep = (sameLength && diffs === 1) ? learned.filter((c) => c.wrong.length >= 4 && !COMMON.has(c.wrong) && !COMMON.has(bare(c.right)) && alike(c.wrong, bare(c.right))) : [];
+    return { words: out, learned: keep };
   }
   // Apply a learned fix to the same unsure word elsewhere in this transcript.
   function spread(t, learned, skipId) {
-    const map = {}; learned.forEach((c) => { map[c.wrong] = c.right; });
+    const map = {}; learned.forEach((c) => { if (!COMMON.has(c.wrong)) map[c.wrong] = c.right; });
     const touched = [];
     t.segments.forEach((seg) => {
       if (seg.id === skipId) return; let hit = false;
@@ -400,7 +419,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   function remember(learned, user, speaker) {
     if (!learned.length) return;
     const m = loadMemory();
-    learned.forEach((c) => learn(m, 'fix', speaker, c.wrong, c.right, user));
+    learned.forEach((c) => learn(m, 'fix', speaker, c.wrong, c.right, user, false));   // from one line edit: only ever applied where Mumble was unsure
     saveMemory(m); syncMemory().catch(() => {});
   }
 
@@ -497,7 +516,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     Object.keys(tally).forEach((sp) => {
       const opts = Object.keys(tally[sp]);
       if (opts.length === 1 && opts[0] === '=') { learn(m, 'known', sp, key, shown, s.user); learned.push(sp + ': known'); }
-      else if (opts.length === 1) { learn(m, 'fix', sp, key, opts[0], s.user); learned.push(sp + ': always ' + opts[0]); }
+      else if (opts.length === 1 && !COMMON.has(key) && key.length >= 4) { const sure = tally[sp][opts[0]] >= 2; learn(m, 'fix', sp, key, opts[0], s.user, sure); learned.push(sp + (sure ? ': always ' : ': when unsure, ') + opts[0]); }
       else { learn(m, 'watch', sp, key, tally[sp], s.user); learned.push(sp + ': ask every time'); }
     });
     t.wordCheck.answered[key] = { action: 'answered', by: s.user, at: new Date().toISOString(), changed, kept };

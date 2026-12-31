@@ -288,6 +288,35 @@
     const open = el('button', 'link', 'Open the learning folder'); open.addEventListener('click', () => api.openLearning()); box.appendChild(open);
   }
 
+  // ---- everything Mumble has learned, with a way to make it forget ----
+  async function showLearned(right, script, filters) {
+    const old = right.querySelector('.mm-wc'); if (old) old.remove();
+    script.hidden = true; filters.hidden = true;
+    const panel = el('div', 'mm-wc'); right.appendChild(panel);
+    const close = () => { panel.remove(); script.hidden = false; filters.hidden = false; drawMemory(); };
+    const draw = async () => {
+      const list = await api.learned(); panel.innerHTML = '';
+      const top = el('div', 'wc-top'); top.appendChild(el('span', 'wc-q', 'What Mumble has learned'));
+      const back = el('button', 'link', 'Back to the transcript'); back.addEventListener('click', close); top.appendChild(back); panel.appendChild(top);
+      if (!list.length) { panel.appendChild(el('div', 'empty', 'Nothing yet.')); return; }
+      panel.appendChild(el('div', 'hint', 'If something here is wrong, click Forget. It is forgotten on every PC.'));
+      const table = el('table'); const head = el('tr');
+      ['When it hears', 'It', 'For', 'Applies', 'Taught by', ''].forEach((h) => head.appendChild(el('th', null, h))); table.appendChild(head);
+      list.forEach((x) => {
+        const tr = el('tr');
+        tr.appendChild(el('td', 'name', x.heard));
+        tr.appendChild(el('td', null, x.type === 'fix' ? 'writes "' + x.writes + '"' : (x.type === 'known' ? 'trusts it' : 'asks you (was also "' + x.writes + '")')));
+        tr.appendChild(el('td', null, x.speaker === 'all' ? 'Everyone' : cap(x.speaker)));
+        tr.appendChild(el('td', null, x.type !== 'fix' ? '' : (x.always ? 'Every time' : 'Only where unsure')));
+        tr.appendChild(el('td', null, cap(x.by || '')));
+        const td = el('td'); const f = el('button', 'ghost', 'Forget'); f.addEventListener('click', async () => { await api.forget(x.id); draw(); }); td.appendChild(f); tr.appendChild(td);
+        table.appendChild(tr);
+      });
+      panel.appendChild(table);
+    };
+    draw();
+  }
+
   // ---- word check: a few questions about doubtful words, before going line by line ----
   async function wordCheck(right, script, filters) {
     const r = await api.wordCheck(S.folder);
@@ -347,7 +376,7 @@
       skip.addEventListener('click', async () => { await api.wordAnswer({ folder: S.folder, key: w.key, skip: true }); at++; draw(); });
       act.appendChild(save); act.appendChild(skip); act.appendChild(msg);
       panel.appendChild(act);
-      panel.appendChild(el('div', 'hint', 'What Mumble learns from this: if every box for a person ends up the same, it applies that by itself next time. If the boxes differ, it will not guess. It will ask you about this word every time instead.'));
+      panel.appendChild(el('div', 'hint', 'What Mumble learns from this: if you change two or more places for a person to the same thing, it makes that change by itself next time. If the boxes differ, or it is an everyday word, it will not guess. It will ask you about the word every time instead.'));
     };
     draw();
   }
@@ -384,6 +413,7 @@
     const mem = el('div', 'mm-legend'); mem.id = 'mmMemory'; left.appendChild(mem);
     const actions = el('div', 'mm-bar');
     const wcb = el('button', null, 'Word check'); wcb.id = 'mmWordBtn'; wcb.disabled = true; actions.appendChild(wcb);
+    const lrn = el('button', 'ghost', 'What it has learned'); actions.appendChild(lrn);
     const again = el('button', 'ghost', 'Transcribe again'); const srt = el('button', 'ghost', 'Export subtitles'); const txt = el('button', 'ghost', 'Export script');
     actions.appendChild(again); actions.appendChild(srt); actions.appendChild(txt); left.appendChild(actions);
     again.addEventListener('click', () => { const edited = S.data.segments.filter((x) => x.edits || x.checked).length; if (edited && !confirm('Transcribing again replaces this transcript, including the ' + edited + (edited === 1 ? ' line' : ' lines') + ' you have edited or checked.\n\nWord fixes Mumble has learned are kept and re-applied. A copy of this transcript is saved as transcript.previous.json.\n\nGo ahead?')) return; const p = S.projects.find((x) => x.folder === S.folder); if (p && p.recordings.length) showTracks(p, S.data.source && p.recordings.includes(S.data.source) ? S.data.source : p.recordings[0]); else note('The recording is no longer in the source folder.'); });
@@ -425,6 +455,7 @@
     drawStats();
     loadVoices(r);
     drawMemory(); api.sync().then(drawMemory);
+    lrn.addEventListener('click', () => showLearned(right, script, filters));
     wordCheck(right, script, filters).then((words) => {
       wcb.onclick = async () => showWordCheck(await wordCheck(right, script, filters), right, script, filters);
       if (words.length && !afterWordCheck && !(S.data.wordCheck && Object.keys(S.data.wordCheck.answered || {}).length)) showWordCheck(words, right, script, filters);

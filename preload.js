@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('hub', {
     sync: () => ipcRenderer.invoke('mumble:sync'),
     memory: () => ipcRenderer.invoke('mumble:memory'),
     openLearning: () => ipcRenderer.invoke('mumble:openLearning'),
+    learned: () => ipcRenderer.invoke('mumble:learned'),
+    forget: (id) => ipcRenderer.invoke('mumble:forget', id),
     toggleKeep: (o) => ipcRenderer.invoke('mumble:toggleKeep', o),
     export: (o) => ipcRenderer.invoke('mumble:export', o),
     onLog: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on('mumble:log', f); return () => ipcRenderer.removeListener('mumble:log', f); },
