@@ -43,3 +43,11 @@ Not tested with a second person's Claude yet. Brandon doing this cold is the tes
 - Vertical cuts for TikTok and Shorts from a finished episode: a Publish-stage tool, after the full episode exists. Story Board ideas can already flag moments that would stand alone.
 - Assembler cannot yet add anything that is not from the recording: brand intro, outro, memes, sounds, outside clips, talking heads. Story Board holds them as sections and ideas until it can.
 - Marker: its review screen overlaps with Story Board's picking. Decide whether it becomes a background finder.
+
+## The Library (Trevor, 31 Dec 2026) - not built yet
+A hub-wide store, shared by all three, that outlives any one episode. Two kinds of entry:
+- **Bits**: things done in the edit that can be reused. "Instant Replay" when something catastrophic or funny happens, a death counter, the DEMONETIZED stamp, glass on Stone Cold. Each has a name, what sets it off, and what it needs (a sound, an overlay), including assets not made yet.
+- **Memory**: things that happened. Recurring characters, running gags, lines. Each with the episode, the time, and a still, so a later episode can call back to it and anyone can see when and where it was.
+How it fills: Story Board ideas that get used, each project's threads, Mumble's bit and sound bite tags.
+How it is used: on a new recording, names and phrases already in Memory become callback ideas in Story Board, and Bits are suggested where their trigger happens.
+Order: a local Library first, seeded from Ultimate Drummer. Then sharing through the Crew server, with a size guard on stills and sounds.
