@@ -1,5 +1,14 @@
 # BiT Hub changelog
 
+## 0.5.3 - 2026-12-30
+- Mumble 0.5.0. A rebuilt listening engine, after Trevor found "holy no" on a line where only "holy" was said.
+- Each stretch of talking is now transcribed on its own, so a word can no longer be attached to the wrong moment.
+- Word times are fitted to the actual sound on that person's track. Lines start and stop where the voice does.
+- A word with no sound anywhere near it is underlined as "may not have been said".
+- Capitals and punctuation are now consistent on every track.
+- "Transcribe again" asks first if you have edited or checked lines, since it replaces them.
+- Existing transcripts are not changed. Use "Transcribe again" to get the better timing.
+
 ## 0.5.2 - 2026-12-30
 - Mumble 0.4.0.
 - Clicking a time now plays only that person's voice, without the game or the other person. Mumble makes a separate copy of each voice track the first time a transcript is opened.

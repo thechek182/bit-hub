@@ -148,7 +148,7 @@
     'oops', 'whoops', 'ow', 'ouch', 'boom', 'bam', 'yikes', 'welp', 'well', 'so', 'like', 'right', 'alright', 'what']);
   const bare = (w) => w.toLowerCase().replace(/[^a-z0-9']/g, '');
   const isFiller = (w) => FILLER.has(bare(w.w));
-  const needsCheck = (w) => w.p < 0.5 && !isFiller(w);
+  const needsCheck = (w) => (w.p < 0.5 || w.quiet) && !isFiller(w);
   const lineNeedsCheck = (seg) => seg.words.some(needsCheck);
   const isReaction = (seg) => seg.kind === 'reaction' || (seg.kind === 'speech' && seg.words.length > 0 && seg.words.length <= 4 && seg.words.every(isFiller));
 
@@ -161,7 +161,7 @@
     seg.words.forEach((w, i) => {
       const soft = w.p < 0.5 && isFiller(w);
       const sp = el('span', 'w' + (needsCheck(w) ? ' unsure' : '') + (soft ? ' soft' : '') + (w.by ? ' fixed' : '') + (w.auto ? ' auto' : ''), w.w);
-      sp.title = w.by ? 'Changed by ' + cap(w.by) + (w.was ? ' (was "' + w.was + '")' : '') : (w.auto ? 'Corrected automatically from an earlier fix (was "' + w.was + '")' : (needsCheck(w) ? 'Mumble is not sure about this word.' : (soft ? 'Unclear, but it is just a filler word.' : '')));
+      sp.title = w.by ? 'Changed by ' + cap(w.by) + (w.was ? ' (was "' + w.was + '")' : '') : (w.auto ? 'Corrected automatically from an earlier fix (was "' + w.was + '")' : (w.quiet && !isFiller(w) ? 'There is no sound at this point on ' + cap(seg.speaker) + '\'s track. This word may not have been said.' : needsCheck(w) ? 'Mumble is not sure about this word.' : (soft ? 'Unclear, but it is just a filler word.' : '')));
       sp.dataset.i = i;
       txt.appendChild(sp); txt.appendChild(document.createTextNode(' '));
     });
@@ -274,7 +274,7 @@
     const actions = el('div', 'mm-bar');
     const again = el('button', 'ghost', 'Transcribe again'); const srt = el('button', 'ghost', 'Export subtitles'); const txt = el('button', 'ghost', 'Export script');
     actions.appendChild(again); actions.appendChild(srt); actions.appendChild(txt); left.appendChild(actions);
-    again.addEventListener('click', () => { const p = S.projects.find((x) => x.folder === S.folder); if (p && p.recordings.length) showTracks(p, S.data.source && p.recordings.includes(S.data.source) ? S.data.source : p.recordings[0]); else note('The recording is no longer in the source folder.'); });
+    again.addEventListener('click', () => { const edited = S.data.segments.filter((x) => x.edits || x.checked).length; if (edited && !confirm('Transcribing again replaces this transcript, including the ' + edited + (edited === 1 ? ' line' : ' lines') + ' you have edited or checked.\n\nWord fixes Mumble has learned are kept and re-applied. A copy of this transcript is saved as transcript.previous.json.\n\nGo ahead?')) return; const p = S.projects.find((x) => x.folder === S.folder); if (p && p.recordings.length) showTracks(p, S.data.source && p.recordings.includes(S.data.source) ? S.data.source : p.recordings[0]); else note('The recording is no longer in the source folder.'); });
     srt.addEventListener('click', async () => { const x = await api.export({ folder: S.folder, kind: 'srt' }); note(x.ok ? 'Saved to the project\'s renders folder.' : x.error); });
     txt.addEventListener('click', async () => { const x = await api.export({ folder: S.folder, kind: 'txt' }); note(x.ok ? 'Saved to the project\'s renders folder.' : x.error); });
     work.appendChild(left);

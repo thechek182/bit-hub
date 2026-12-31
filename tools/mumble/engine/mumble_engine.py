@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.3.0"
+ENGINE_VERSION = "0.4.0"
 SR = 16000
 
 
@@ -251,6 +251,85 @@ def apply_corrections(words, corrections):
     return fixed
 
 
+def speech_clips(audio, gap=1.0):
+    """Find where this person is actually talking, and group it into clips of up to about 28 seconds.
+
+    Each clip is transcribed on its own, so a word can never be stamped far from where it was said.
+    """
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+    regions = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=300, speech_pad_ms=150))
+    clips, cur = [], None
+    for r in regions:
+        s, t = int(r["start"]), int(r["end"])
+        if cur and s - cur[1] <= int(gap * SR) and t - cur[0] <= 28 * SR:
+            cur[1] = t
+        else:
+            if cur:
+                clips.append(cur)
+            cur = [s, t]
+    if cur:
+        clips.append(cur)
+    return clips
+
+
+def frame_levels(audio, hop=320):
+    """Loudness of every 20 ms of the track, in dB, and the level above which we call it sound."""
+    import numpy as np
+    n = len(audio) // hop
+    if n == 0:
+        return np.zeros(0), -45.0
+    x = audio[:n * hop].reshape(n, hop)
+    db = 20.0 * np.log10(np.maximum(1e-6, np.sqrt((x * x).mean(axis=1))))
+    floor = float(np.percentile(db, 20))
+    return db, min(-38.0, max(-56.0, floor + 14.0))
+
+
+def tighten(words, db, gate, t0, hop=320):
+    """Fit each word's start and end to where there is actually sound on this person's track.
+
+    The speech model's word times are rough. The audio itself says exactly when sound starts and stops, so:
+    - a word is pulled in to the sound inside its window,
+    - a word stamped in silence is moved to unclaimed sound between its neighbours, if there is any,
+    - a word with no sound anywhere near it is flagged, because it may not have been said,
+    - a word's edges are grown over sound that no other word claims.
+    """
+    step = hop / SR
+    n = len(db)
+    fr = lambda t: max(0, min(n, int(round((t - t0) / step))))
+    tm = lambda k: round(t0 + k * step, 2)
+    quiet = 0
+    for i, w in enumerate(words):
+        lo = fr(words[i - 1]["end"]) if i > 0 else max(0, fr(w["start"]) - 75)
+        hi = fr(words[i + 1]["start"]) if i + 1 < len(words) else min(n, fr(w["end"]) + 75)
+        a, b = fr(w["start"]), max(fr(w["start"]) + 1, fr(w["end"]))
+        on = [k for k in range(a, min(b, n)) if db[k] > gate]
+        if not on:
+            near = [k for k in range(max(lo, a - 75), min(hi, b + 75)) if db[k] > gate]
+            if not near:
+                w["quiet"] = True
+                quiet += 1
+                continue
+            # take the run of sound closest to where the model put the word
+            mid = (a + b) / 2.0
+            k0 = min(near, key=lambda k: abs(k - mid))
+            on = [k0]
+        s, t = on[0], on[-1] + 1
+        while s - 1 >= lo and s - 1 >= 0 and db[s - 1] > gate and (on[0] - s) < 60:
+            s -= 1
+        while t < hi and t < n and db[t] > gate and (t - on[-1]) < 60:
+            t += 1
+        if t - s >= 2:
+            w["start"], w["end"] = tm(s), tm(t)
+    for i in range(1, len(words)):   # keep words in order and not overlapping
+        if words[i]["start"] < words[i - 1]["start"]:
+            words[i]["start"] = words[i - 1]["start"]
+        if words[i - 1]["end"] > words[i]["start"]:
+            words[i - 1]["end"] = max(words[i - 1]["start"], words[i]["start"])
+        if words[i]["end"] < words[i]["start"]:
+            words[i]["end"] = words[i]["start"]
+    return quiet
+
+
 def load_model(name):
     from faster_whisper import WhisperModel
     import numpy as np
@@ -294,7 +373,10 @@ def cmd_transcribe(a):
             if c.get("wrong") and c.get("right"):
                 corrections[bare(c["wrong"])] = c["right"]
     vocab = [v.strip() for v in (a.vocab or "").split(",") if v.strip()]
-    prompt = ("Names and words that come up: " + ", ".join(vocab) + ".") if vocab else None
+    # A properly punctuated lead-in makes the model write with capitals and punctuation.
+    prompt = "Okay, here we go. Two friends are playing a video game and talking over it. Whoa, what was that?"
+    if vocab:
+        prompt += " Names and words that come up: " + ", ".join(vocab) + "."
 
     say("stage", text="Loading the speech model. The first time, this downloads it.")
     model, device = load_model(a.model)
@@ -307,25 +389,31 @@ def cmd_transcribe(a):
                            progress=lambda f, i=idx: say("progress", phase="read", track=i, share=round(f, 3)))
         total = len(audio) / SR
         say("stage", text="Transcribing %s" % who.capitalize(), track=idx, who=who)
-        segs, _ = model.transcribe(
-            audio, language="en", beam_size=5 if device == "cuda" else 2, word_timestamps=True,
-            vad_filter=True, vad_parameters={"min_silence_duration_ms": 400, "speech_pad_ms": 200},
-            condition_on_previous_text=False, initial_prompt=prompt)
-        words, last = [], 0.0
-        for s in segs:
-            for w in (s.words or []):
-                text = w.word.strip()
-                if text:
-                    words.append({"w": text, "start": round(w.start + t0, 2), "end": round(w.end + t0, 2), "p": round(float(w.probability), 2)})
-            if s.end - last >= 20:
-                last = s.end
-                say("progress", phase="transcribe", track=idx, who=who, share=round(min(1.0, s.end / total), 3) if total else 1.0,
+        words = []
+        # Tight clips are the most accurate. On a processor they are slow, so Fast quality there uses looser ones.
+        gap = float(os.environ.get("MUMBLE_GAP") or (1.0 if (device == "cuda" or a.model != "small.en") else 2.0))
+        clips = speech_clips(audio, gap)
+        beam = 5 if device == "cuda" else 2
+        for c, (cs, ce) in enumerate(clips):
+            segs, _ = model.transcribe(audio[cs:ce], language="en", beam_size=beam, word_timestamps=True, vad_filter=False,
+                                       condition_on_previous_text=False, initial_prompt=prompt)
+            off = t0 + cs / SR
+            limit = t0 + ce / SR + 0.3
+            for s in segs:
+                for w in (s.words or []):
+                    text = w.word.strip()
+                    if text and w.start + off < limit:
+                        words.append({"w": text, "start": round(w.start + off, 2), "end": round(min(w.end + off, limit), 2), "p": round(float(w.probability), 2)})
+            if c % 8 == 0 or c == len(clips) - 1:
+                say("progress", phase="transcribe", track=idx, who=who, share=round(min(1.0, ce / max(1, len(audio))), 3),
                     trackNumber=n + 1, trackCount=len(pairs))
+        db, gate = frame_levels(audio)
+        quiet = tighten(words, db, gate, t0)
         fixed = apply_corrections(words, corrections) if corrections else 0
         for ws in split_lines(words):
             lines.append({"speaker": who, "track": idx, "start": ws[0]["start"], "end": ws[-1]["end"],
                           "kind": kind_of(ws), "text": " ".join(w["w"] for w in ws), "words": ws})
-        say("trackDone", track=idx, who=who, words=len(words), autoFixed=fixed)
+        say("trackDone", track=idx, who=who, words=len(words), autoFixed=fixed, quiet=quiet, clips=len(clips))
 
     lines.sort(key=lambda s: (s["start"], s["track"]))
     for i, s in enumerate(lines, 1):
@@ -351,7 +439,7 @@ def cmd_transcribe(a):
         json.dump(out, f, ensure_ascii=False)
     os.replace(tmp, a.out)
     all_words = [w for s in lines for w in s["words"]]
-    unsure = sum(1 for w in all_words if w["p"] < 0.5)
+    unsure = sum(1 for w in all_words if w["p"] < 0.5 or w.get("quiet"))
     say("done", out=a.out, lines=len(lines), words=len(all_words), unsure=unsure,
         seconds=round(time.time() - t_begin), device=device)
 
