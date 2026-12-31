@@ -2,7 +2,7 @@
 
 ## 0.18.0 - 2026-12-31
 - Story Board 0.2.0 now comes first. It lays out the whole recording in sections, each with a purpose and a rough target length, before anything is picked. Kept moments from Marker then show up in the section they belong to, and empty sections say so. It sits before Marker in the hub.
-- Marker 0.3.0, from Trevor's first 23 decisions (8 "needs its setup", every trim made a moment longer, several "cut this down"): a moment is now a whole exchange, from the pause before it to the pause after it, and long runs of laughter are split into parts. Moments you already decided, trimmed or noted are never replaced when Marker runs again.
+- Marker 0.3.0, from Trevor's first 23 decisions (8 "needs its setup", every trim made a moment longer, several "cut this down"): a moment is now a whole exchange, from the pause before it to the pause after it, with a run-up of several seconds before a shout or a laugh (what caused it is often on screen, not said). No moment is shorter than 8 seconds, and long runs of laughter are split into parts. Moments you already decided, trimmed or noted are never replaced when Marker runs again.
 - AI Handbook version 5: the board comes first.
 
 ## 0.17.0 - 2026-12-31

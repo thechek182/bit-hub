@@ -33,12 +33,14 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     // A moment is a whole exchange, not a shout on its own. Start where the talking that led to it began (the last real pause before),
     // and stop at the next pause. Trevor's first review: 8 of 23 moments "needed their setup", and every trim made one longer.
     const upTo = []; let far = 0; lines.forEach((x, n) => { upTo[n] = far; far = Math.max(far, x.end); });   // latest anyone was still talking before line n
-    const around = (a, b, before, after) => {
+    const around = (a, b, before, after, lead = 0) => {
       let i0 = lines.findIndex((x) => x.end >= a); if (i0 < 0) i0 = lines.length - 1;
       while (i0 > 0 && lines[i0].start - upTo[i0] < 2.0 && a - lines[i0 - 1].start <= Math.max(before, 22)) i0--;
       let i1 = lines.findIndex((x) => x.start > b) - 1; if (i1 < 0) i1 = lines.length - 1; if (i1 < i0) i1 = i0;
       while (i1 + 1 < lines.length && lines[i1 + 1].start - Math.max(lines[i1].end, upTo[i1 + 1]) < 1.5 && lines[i1 + 1].end - b <= Math.max(after, 8)) i1++;
-      return [Math.max(0, lines[i0].start - 0.2), Math.max(lines[i1].end, upTo[i1 + 1] || 0, lines[i1].end) + 0.3];
+      // What causes a shout is often on screen, not said. So every moment also gets a run-up before it, even through silence.
+      const s0 = Math.min(lines[i0].start - 0.2, a - lead), e0 = Math.max(lines[i1].end, upTo[i1 + 1] || 0) + 0.3;
+      return [Math.max(0, Math.min(s0, e0 - 8)), e0];
     };
     const ev = (li && li.events) || [];
     // 1. runs of laughter
@@ -46,11 +48,11 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     for (let i = 0; i < laughs.length; i++) {
       let j = i; while (j + 1 < laughs.length && laughs[j + 1].start - laughs[j].end < 15) j++;
       const both = laughs.slice(i, j + 1).some((x) => x.who.length > 1); const n = j - i + 1;
-      if (n >= 2 || both) { const [a, b] = around(laughs[i].start, laughs[j].end, 10, 2); raw.push({ start: a, end: b, why: n >= 2 ? n + ' laughs close together' : 'Both of you laugh', weight: 2 + n + (both ? 2 : 0) }); }
+      if (n >= 2 || both) { const [a, b] = around(laughs[i].start, laughs[j].end, 10, 2, 8); raw.push({ start: a, end: b, why: n >= 2 ? n + ' laughs close together' : 'Both of you laugh', weight: 2 + n + (both ? 2 : 0) }); }
       i = j;
     }
     // 2. the loudest moments
-    ev.filter((x) => x.type === 'loud' && x.strength >= 14).forEach((x) => { const [a, b] = around(x.start, x.end, 4, 2); raw.push({ start: a, end: b, why: 'A loud moment (' + (x.who[0] || 'someone') + ')', weight: 2 + (x.strength - 14) / 4 }); });
+    ev.filter((x) => x.type === 'loud' && x.strength >= 14).forEach((x) => { const [a, b] = around(x.start, x.end, 4, 2, 6); raw.push({ start: a, end: b, why: 'A loud moment (' + (x.who[0] || 'someone') + ')', weight: 2 + (x.strength - 14) / 4 }); });
     // 3. mentions of something outside the game
     ((th && th.threads) || []).filter((x) => x.kind === 'reference').forEach((x) => {
       lines.forEach((ln) => { const low = ln.text.toLowerCase(); if ((x.words || []).some((w) => low.includes(String(w).toLowerCase()))) { const [a, b] = around(ln.start, ln.end, 6, 5); raw.push({ start: a, end: b, why: 'Mentions ' + x.name, weight: 2.5, thread: x.name }); } });
