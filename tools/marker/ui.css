@@ -1,0 +1,8 @@
+/* Marker */
+.mk-row { padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,.06); border-left: 4px solid transparent; }
+.mk-row.d-keep { border-left-color: var(--phos); } .mk-row.d-drop { opacity: .5; }
+.mk-head { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.mk-head .t { all: unset; cursor: pointer; font: 13px var(--mono); color: var(--phos); }
+.mk-scene { color: #e8efe9; margin-right: 4px; }
+.mk-text { color: var(--mute); font-size: 13px; line-height: 1.5; margin: 8px 0; max-height: 4.6em; overflow: hidden; }
+.mk-acts { display: flex; gap: 8px; align-items: center; } .mk-acts button { padding: 7px 18px; } .mk-acts .hint { margin: 0; color: var(--mute); font-size: 12px; }

@@ -1,0 +1,85 @@
+// Marker's screen. A list of moments, each with the reasons it was picked. Keep it, drop it, or leave it for later.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const cap = (x) => String(x || '').charAt(0).toUpperCase() + String(x || '').slice(1);
+  const clock = (t) => { t = Math.max(0, Math.round(t)); const m = Math.floor(t / 60), s = t % 60; return m + ':' + String(s).padStart(2, '0'); };
+  const api = window.hub.marker;
+  const S = { projects: [], folder: null, player: null, stopAt: null, view: 'open', sort: 'time' };
+  const body = () => $('mkBody');
+  const note = (t) => { $('mkNote').textContent = t || ''; };
+
+  async function refresh() {
+    const st = await api.status();
+    $('mkVersion').textContent = 'v' + st.version;
+    $('twWho').textContent = st.user ? 'Editing as ' + cap(st.user) : 'Choose who is editing in BiT Hub first';
+    S.projects = await api.projects();
+    const sel = $('mkProject'); const keep = S.folder || st.lastProject; sel.innerHTML = '';
+    if (!S.projects.length) { const o = el('option', null, 'No projects yet'); o.value = ''; sel.appendChild(o); }
+    S.projects.forEach((p) => { const o = el('option', null, p.name + (p.marks ? '  (' + p.marks + ' moments)' : '')); o.value = p.folder; sel.appendChild(o); });
+    if (keep && S.projects.some((p) => p.folder === keep)) sel.value = keep;
+    S.folder = sel.value || null; open();
+  }
+  function explain(title, text, button, fn) { const box = el('div', 'empty ls-start'); box.appendChild(el('h2', null, title)); box.appendChild(el('div', null, text)); if (button) { const b = el('button', null, button); b.addEventListener('click', fn); box.appendChild(b); } body().innerHTML = ''; body().appendChild(box); }
+  async function find() { note(''); const r = await api.find(S.folder); if (!r.ok) { note(r.error); return; } await refresh(); }
+
+  async function open() {
+    note(''); if (S.player) S.player.pause();
+    const p = S.projects.find((x) => x.folder === S.folder);
+    if (!p) return explain('No project yet', 'In the BiT Hub window, go to Projects, make a project and add its recording. Run BiT Sense on it. Then come back.');
+    const r = await api.load(p.folder);
+    if (!r.hasTranscript) return explain('Run BiT Sense on "' + p.name + '" first', 'Marker picks moments from what Mumble, Listener and Watcher found. It needs at least the transcript, and it does much better with all three and with Claude\'s scene log.');
+    if (!r.layer) return explain('Find the moments in "' + p.name + '"', 'Marker looks for the moments worth keeping: runs of laughter, the loudest moments, mentions of things outside the game, anything you marked in Mumble, and the setups that later jokes depend on. It shows each one with its reasons. Nothing is cut until you say so.', 'Find the moments', find);
+    show(r, p);
+  }
+
+  function play(a, b) {
+    const p = S.player; if (!p) { note('The recording is not in this project, so moments cannot be played.'); return; }
+    p.currentTime = Math.max(0, a); S.stopAt = b; p.play().catch(() => {});
+    const w = () => { if (S.stopAt == null) return; if (p.currentTime >= S.stopAt) { p.pause(); S.stopAt = null; return; } requestAnimationFrame(w); }; requestAnimationFrame(w);
+  }
+
+  function show(r, p) {
+    const D = r.layer; const b = body(); b.innerHTML = '';
+    const work = el('div', 'mm-work'); const left = el('div', 'mm-left');
+    if (r.mediaUrl) { const v = el(r.isVideo ? 'video' : 'audio'); v.src = r.mediaUrl; v.controls = true; v.preload = 'metadata'; left.appendChild(v); S.player = v; } else S.player = null;
+    const stats = el('div', 'mm-stats'); left.appendChild(stats);
+    const facts = el('div', 'mm-legend'); left.appendChild(facts);
+    const u = D.used || {};
+    facts.appendChild(el('div', null, 'Picked from: ' + (u.laughs || 0) + ' laughs, ' + (u.loud || 0) + ' loud moments' + (u.threads ? ', outside references' : '') + (u.scenes ? ', the scene log' : '') + ', and anything marked in Mumble.' + (u.listener ? '' : ' Listener has not run, so there are no laughs or loud moments to go on.') + (u.scenes ? '' : ' There is no scene log yet, so setups cannot be found.')));
+    facts.appendChild(el('div', null, 'These are suggestions made by simple rules. Marker does not know yet what you find funny. Every Keep and Drop is recorded, and that is what it will learn from.'));
+    const again = el('button', 'ghost', 'Find the moments again'); again.title = 'Run again after BiT Sense has learned more. Your Keep and Drop answers are kept.'; again.addEventListener('click', find); left.appendChild(again);
+    work.appendChild(left);
+    const right = el('div', 'mm-right');
+    const filters = el('div', 'mm-filters'); const shown = el('span', 'hint');
+    [['open', 'To decide'], ['keep', 'Kept'], ['drop', 'Dropped'], ['all', 'All']].forEach(([k, t]) => { const ch = el('button', 'chip f' + (k === S.view ? ' on' : ''), t); ch.addEventListener('click', () => { S.view = k; filters.querySelectorAll('.chip.f').forEach((x) => x.classList.toggle('on', x === ch)); draw(); }); filters.appendChild(ch); });
+    const sort = el('button', 'link', 'Strongest first'); sort.addEventListener('click', () => { S.sort = S.sort === 'time' ? 'score' : 'time'; sort.textContent = S.sort === 'time' ? 'Strongest first' : 'In time order'; draw(); }); filters.appendChild(sort); filters.appendChild(shown);
+    right.appendChild(filters);
+    const list = el('div', 'ls-list mk-list'); right.appendChild(list);
+    function draw() {
+      const all = D.marks; const kept = all.filter((m) => m.decision === 'keep');
+      stats.innerHTML = ''; [['Moments found', all.length], ['Kept', kept.length], ['Length kept', clock(kept.reduce((n, m) => n + (m.end - m.start), 0))], ['Still to decide', all.filter((m) => !m.decision).length]].forEach(([k, v]) => { const d = el('div', 'mm-stat'); d.appendChild(el('b', null, String(v))); d.appendChild(el('span', null, k)); stats.appendChild(d); });
+      let rows = all.filter((m) => (S.view === 'all' ? true : S.view === 'open' ? !m.decision : m.decision === S.view));
+      if (S.sort === 'score') rows = rows.slice().sort((x, y) => y.score - x.score);
+      shown.textContent = rows.length + (rows.length === 1 ? ' moment' : ' moments'); list.innerHTML = '';
+      if (!rows.length) list.appendChild(el('div', 'empty', S.view === 'open' ? 'Nothing left to decide.' : 'None.'));
+      rows.forEach((m) => {
+        const row = el('div', 'mk-row' + (m.decision ? ' d-' + m.decision : ''));
+        const head = el('div', 'mk-head');
+        const t = el('button', 't', clock(m.start) + ' to ' + clock(m.end)); t.title = 'Play this moment'; t.addEventListener('click', () => play(m.start, m.end)); head.appendChild(t);
+        head.appendChild(el('span', 'ls-how', Math.round(m.end - m.start) + ' s'));
+        if (m.scene) head.appendChild(el('b', 'mk-scene', m.scene));
+        m.why.forEach((w) => head.appendChild(el('span', 'tagchip', w)));
+        row.appendChild(head); row.appendChild(el('div', 'mk-text', m.text));
+        const acts = el('div', 'mk-acts');
+        const mk = (label, cls, decision) => { const bt = el('button', cls, label); bt.addEventListener('click', async () => { const x = await api.decide({ folder: S.folder, id: m.id, decision }); if (!x.ok) { note(x.error); return; } Object.assign(m, x.mark); draw(); }); acts.appendChild(bt); };
+        if (!m.decision) { mk('Keep', '', 'keep'); mk('Drop', 'ghost', 'drop'); }
+        else { acts.appendChild(el('span', 'hint', (m.decision === 'keep' ? 'Kept by ' : 'Dropped by ') + cap(m.decidedBy) + (m.decision === 'keep' ? '. It is in the Cutter now.' : '.'))); if (m.decision === 'drop') mk('Undo', 'link', 'undo'); }
+        row.appendChild(acts); list.appendChild(row);
+      });
+    }
+    draw(); work.appendChild(right); b.appendChild(work);
+  }
+  $('mkProject').addEventListener('change', (e) => { S.folder = e.target.value || null; api.remember(S.folder); open(); });
+  refresh();
+})();

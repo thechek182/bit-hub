@@ -14,7 +14,7 @@
       "stage": "Understand the footage",
       "job": "Runs Mumble, Listener and Watcher in the right order, so each helps the others.",
       "status": "ready",
-      "version": "0.2.0"
+      "version": "0.3.0"
     },
     {
       "id": "mumble",
@@ -43,9 +43,10 @@
     {
       "id": "marker",
       "name": "Marker",
-      "stage": "Understand the footage",
-      "job": "A hotkey while recording that drops notes.",
-      "status": "planned"
+      "stage": "Shape the video",
+      "job": "Finds the moments worth keeping and says why. You keep or drop each one.",
+      "status": "ready",
+      "version": "0.1.0"
     },
     {
       "id": "cutter",
@@ -66,7 +67,7 @@
       "id": "wish-list",
       "name": "Wish List",
       "stage": "Shape the video",
-      "job": "Lists the assets each joke needs before overlays go on.",
+      "job": "Works out the story of the video and what each part needs before it is built.",
       "status": "planned"
     },
     {

@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 
-const TOOL_VERSION = '0.2.0';
+const TOOL_VERSION = '0.3.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -55,6 +55,21 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     }).sort((a, b) => a.at - b.at);
     try { fs.mkdirSync(L, { recursive: true }); fs.writeFileSync(file + '.part', JSON.stringify({ formatVersion: 1, layer: 'questions', addedBy: 'bit sense', updated: new Date().toISOString(), questions }, null, 1)); fs.renameSync(file + '.part', file); } catch (err) { /* read-only folder: still show them */ }
     return { ok: true, questions };
+  });
+  // For the hub: can BiT Sense do something for this project right now?
+  ipcMain.handle('sense:summary', (e, folder) => {
+    if (!folder || !fs.existsSync(path.join(dirOf(folder), 'project.json'))) return { state: 'none' };
+    const L = path.join(dirOf(folder), 'layers'); const at = (f) => when(path.join(L, f));
+    let recs = []; try { recs = fs.readdirSync(path.join(dirOf(folder), 'source')).filter((f) => MEDIA.includes(path.extname(f).toLowerCase())); } catch (err) { recs = []; }
+    const t = at('transcript.json'), li = at('listener.json'), w = at('watcher.json');
+    const wj = w ? readJson(path.join(L, 'watcher.json')) : null; const sawListener = !!(wj && (wj.quiet || []).length);
+    const run = (recs.length && !w) || (t && (!li || li < t - 1000)) || (li && (!w || w < li - 1000 || !sawListener));
+    if (run) return { state: 'run', text: 'Ready to be run' };
+    const looks = (((readJson(path.join(L, 'look-requests.json')) || {}).requests) || []).filter((r) => !r.done).length;
+    if (looks) return { state: 'run', text: 'Closer looks waiting' };
+    if (w && (!at('screen-words.json') || !at('scenes.json'))) return { state: 'claude', text: 'Waiting on Claude' };
+    if (recs.length && !t) return { state: 'you', text: 'Mumble needs you' };
+    return { state: w ? 'done' : 'none', text: w ? 'Up to date' : '' };
   });
   ipcMain.handle('sense:state', (e, folder) => {
     const L = path.join(dirOf(folder), 'layers');

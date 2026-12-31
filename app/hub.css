@@ -147,3 +147,9 @@ tr.current td { background: rgba(61,255,98,.06); } tr.current .pickproj { color:
 button.danger { color: #ff8b95; border-color: rgba(255,93,108,.5); }
 tr.hiddenproj td { opacity: .55; }
 .showhidden { display: inline-block; margin-top: 12px; }
+
+.stagehead { display: flex; align-items: center; gap: 14px; }
+.sensebtn { padding: 7px 16px; font-size: 12px; background: transparent; color: var(--phos); border: 1px solid var(--phos-dim); }
+.sensebtn.s-run { background: #2f8cff; border-color: #2f8cff; color: #fff; box-shadow: 0 0 14px rgba(47,140,255,.6); }
+.sensebtn.s-claude { border-color: #6fd3ff; color: #6fd3ff; } .sensebtn.s-you { border-color: #ffb347; color: #ffb347; }
+.sensestate { font: 600 11px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--mute); }

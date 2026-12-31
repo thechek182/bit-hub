@@ -1,5 +1,11 @@
 # BiT Hub changelog
 
+## 0.16.0 - 2026-12-31
+- New tool: Marker 0.1.0. It finds the moments worth keeping and says why: runs of laughter, the loudest moments, mentions of things outside the game, anything marked in Mumble, and the setups later jokes depend on. Keep puts the moment in the Cutter. Drop records that you did not want it. Nothing is cut by itself. Every answer is recorded for it to learn from later.
+- Marker moved to "Shape the video", next to the Cutter. It was planned as a hotkey while recording; it is now the tool that proposes what to keep.
+- BiT Sense is now a button beside the "Understand the footage" heading, not a tile among the three tools it runs. It turns blue and says "Ready to be run" when it can do something for the current project.
+- Wish List is re-described as working out the story of the video.
+
 ## 0.15.0 - 2026-12-31
 - Remove a project. Each project has a "Remove" button. It asks whether to hide it (files stay on the PC, and "Show hidden projects" brings it back) or delete everything (the folder goes to the Recycle Bin, after a second "are you sure").
 - Cutter 0.4.0: collapse and expand scenes (one at a time, or all at once) to move between them quickly.

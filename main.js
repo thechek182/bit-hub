@@ -491,6 +491,7 @@ require('./tools/mumble/main').register({ app, ipcMain, shell, readSettings, wri
 require('./tools/listener/main').register({ app, ipcMain, readSettings, writeSettings, readJson });
 require('./tools/watcher/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson });
 require('./tools/sense/main').register({ ipcMain, readSettings, writeSettings, readJson });
+require('./tools/marker/main').register({ ipcMain, readSettings, writeSettings, readJson });
 require('./tools/cutter/main').register({ ipcMain, readSettings, writeSettings, readJson });
 require('./tools/assembler/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson });
 
