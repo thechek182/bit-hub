@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' file:; style-src 'self'; script-src 'self'">
+<title>Cutter</title>
+<link rel="stylesheet" href="../../app/hub.css">
+<link rel="stylesheet" href="../mumble/ui.css">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body class="toolwin">
+<div class="tw-update" id="twUpdate" hidden></div>
+<header class="tw-top">
+  <div class="mm-head"><img src="icon.svg" alt=""><div><h1>Cutter</h1><div class="sub">Start, stop, keep what is between. <span id="ctVersion"></span></div></div></div>
+  <div class="tw-pick"><label for="ctProject">Project</label><select id="ctProject"></select></div>
+  <div class="tw-who"><div id="twWho"></div><div id="ctSaved" title="Cutter saves every change the moment you make it. There is no save button.">Saves as you go</div></div>
+</header>
+<div class="msg tw-note" id="ctNote"></div>
+<main class="tw-body" id="ctBody"></main>
+<script src="ui.js"></script>
+</body>
+</html>

@@ -43,7 +43,8 @@
       "name": "Cutter",
       "stage": "Shape the video",
       "job": "Start, stop, keep what is between.",
-      "status": "planned"
+      "status": "ready",
+      "version": "0.1.0"
     },
     {
       "id": "picker",

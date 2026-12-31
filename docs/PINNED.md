@@ -5,7 +5,7 @@ Things only Trevor can do, saved here so they are not lost. Newest list: 30 Dec 
 ## To do when you are back at it
 1. **Redo the 12 restored lines.** Open Ultimate Drummer in Mumble, click "To check", and answer the underlined word on each (click the word).
 2. **Run `Set up Crew.bat` once more.** Until then, what Mumble learns from your corrections stays on your PC and does not reach Brandon.
-3. **Try the current version yourself, then click Publish** (under the version number in the hub). Brandon is on 0.6.3. He is missing Add recording, Share, the word menu, Spot check, tags and the new Listener tool.
+3. **Try the current version yourself, then click Publish** (under the version number in the hub). Brandon is on 0.6.3. He is missing Add recording, Share, the word menu, Spot check, tags, and the new Listener and Cutter tools.
 4. **Run one Spot check** in Mumble (the "Spot check" filter). 30 lines, Right or Wrong on each. It gives the first real number for what Mumble misses.
 5. **Brandon, cold.** Share the Ultimate Drummer project to him and say nothing. Wherever he gets stuck is a bug in the tool.
 6. **Amanda** still needs the install link and her crew pass.
@@ -16,11 +16,13 @@ Things only Trevor can do, saved here so they are not lost. Newest list: 30 Dec 
 - Share / Open shared project with a real 3 GB project
 - Word menu, Whole line buttons, Spot check, one-word and faint-line flags, the Tag button
 - Listener (new tool): the whole thing. Open it from BiT Hub, pick Ultimate Drummer, click Listen
+- Cutter (new tool, early form): the whole thing. Open it, pick Ultimate Drummer, mark a few parts, click "Play the cut"
 
 ## Decisions waiting on you
 - **Bits and sound bites.** Mumble now has a "Tag" button beside "Keep" that records a recurring bit (with a name) or a sound bite. The tool that collects and reuses them is not built. Decide if you want it, and what it should do.
 - **Listener's settings are first guesses.** Dead air counts from 4 seconds. A loud moment is 9 dB over that person's normal talking. Tell Claude what felt wrong after you look at one recording.
-- **Which tool is next.** Claude's suggestion: the Cutter or the Picker, because cutting was the 12 to 15 hours that killed the last attempt. Both need your say on how they should behave before anything is built.
+- **Cutter is an early form.** It marks the parts to keep and plays them back to back, but it cannot make a video file. That needs the Assembler, which is the obvious next tool. Tell Claude what felt slow or awkward in the Cutter first.
+- **The Picker** (proposes which moments make the video) needs your say on how it should choose before anything is built.
 - **Sharing replaces, it does not merge.** One person corrects a given transcript at a time, until merging is built.
 
 ## Known limits
