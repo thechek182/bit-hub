@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.4.0';
+const TOOL_VERSION = '0.5.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -130,6 +130,12 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     th.forEach((o) => put('auto-thread-' + o.x.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), 'Running gag', null, '"' + o.x.name + '" comes up ' + o.hits.length + ' times across ' + o.parts + ' sections, first at ' + clockS(o.hits[0].start) + '. It can run through the episode as a callback, or be pulled together into its own section.'));
   }
 
+  // The direction is a kind of episode plus a running list of what people (and Claude) have said about it.
+  // Older boards kept one sentence, and Claude's read sat apart as a proposal. Both become entries, once.
+  const seeDirection = (x) => { const dir = Object.assign({}, x || {}); if (!Array.isArray(dir.entries)) { dir.entries = []; const pr = dir.proposal;
+      if (pr && pr.point) dir.entries.push({ by: pr.by || 'claude', text: pr.point + (pr.playUp ? '\n\nPlay up: ' + pr.playUp : '') + (pr.playDown ? '\n\nPlay down: ' + pr.playDown : '') });
+      if (dir.point) dir.entries.push({ by: dir.setBy || 'someone', text: dir.point + (dir.playUp ? '\n\nPlay up: ' + dir.playUp : '') + (dir.playDown ? '\n\nPlay down: ' + dir.playDown : '') }); }
+    return dir; };
   const stamp = () => ({ formatVersion: 2, layer: 'storyboard', addedBy: 'story board' });
   ipcMain.handle('storyboard:draft', (e, folder) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
@@ -145,10 +151,12 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const t = readJson(L(folder, 'transcript.json')); const file = t && t.source && recs.includes(path.basename(String(t.source))) ? path.basename(String(t.source)) : recs[0];
     const f = d ? fill(folder, d) : { sections: [], unused: 0, pool: 0, found: 0 };
     const lines = (t && t.segments) || []; const say = (x) => (x.speaker ? x.speaker.charAt(0).toUpperCase() + x.speaker.slice(1) + ': ' : '') + x.text;
-    // Every time written in an idea becomes something you can play, with the line said there.
-    const plays = (text) => [...String(text || '').matchAll(/\b(\d{1,3}):([0-5]\d)\b/g)].map((mm) => { const at = +mm[1] * 60 + +mm[2]; const near = lines.filter((x) => x.end > at - 1 && x.start < at + 8); const first = near[0];
-      return { label: mm[0], start: first ? Math.min(first.start, at) - 0.3 : at, end: (near.length ? near[Math.min(near.length - 1, 3)].end : at + 10) + 0.4, text: near.slice(0, 4).map(say).join('  ') }; });
-    return { ok: true, board: d ? Object.assign({}, d, { sections: f.sections, notes: d.notes || [], direction: d.direction || {}, ideas: (d.ideas || []).map((i) => Object.assign({}, i, { plays: plays(i.text) })) }) : null, pool: f.pool, unused: f.unused, found: f.found, hasScenes: fs.existsSync(L(folder, 'scenes.json')), hasTranscript: !!t,
+    const marksAll = d ? live(folder) : [];
+    // Every time written in an idea becomes something you can play: the whole bit, with what is said in it.
+    const plays = (text) => [...String(text || '').matchAll(/\b(\d{1,3}):([0-5]\d)\b/g)].map((mm) => { const at = +mm[1] * 60 + +mm[2]; const mk = marksAll.find((x) => at >= x.start - 2 && at <= x.end);      // the whole exchange Marker found there, or a good stretch around the time
+      const a = mk ? Math.min(mk.start, at - 4) : at - 6, z = mk ? Math.max(mk.end, at + 8) : at + 14; const near = lines.filter((x) => x.end > a && x.start < z);
+      return { label: mm[0], start: Math.max(0, a), end: z, text: near.map(say).join('  ') }; });
+    return { ok: true, board: d ? Object.assign({}, d, { sections: f.sections, notes: d.notes || [], direction: seeDirection(d.direction), ideas: (d.ideas || []).map((i) => Object.assign({}, i, { plays: plays(i.text) })) }) : null, pool: f.pool, unused: f.unused, found: f.found, hasScenes: fs.existsSync(L(folder, 'scenes.json')), hasTranscript: !!t,
       mediaUrl: file ? pathToFileURL(path.join(dirOf(folder), 'source', file)).href : null, isVideo: file ? !['.wav', '.mp3', '.m4a', '.flac'].includes(path.extname(file).toLowerCase()) : false };
   });
   // A person changed the board. Only the outline, the notes and the ideas are stored; the clips are worked out fresh each time.
@@ -159,7 +167,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     d.sections = (sections || []).map((x) => { const from = num(x.from), to = num(x.to); const rec = from != null && to != null && to > from;
       return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, title: String(x.title || '').slice(0, 80), purpose: String(x.purpose || '').slice(0, 600), from: rec ? from : null, to: rec ? to : null, target: num(x.target), notes: x.notes || [], bridge: x.bridge || null, removed: ids(x.removed), must: ids(x.must), added: ids(x.added), fitOut: ids(x.fitOut), extra: x.extra || [] }; });
     if (goal !== undefined) d.goal = num(goal);
-    if (direction) { const c = (v, n) => String(v || '').slice(0, n); d.direction = Object.assign({}, d.direction || {}, { kind: c(direction.kind, 60), point: c(direction.point, 600), playUp: c(direction.playUp, 300), playDown: c(direction.playDown, 300), setBy: s.user }); }
+    if (direction) { const keep = d.direction && d.direction.proposal; d.direction = { kind: String(direction.kind || '').slice(0, 60), entries: (direction.entries || []).map((x) => ({ by: String(x.by || s.user), text: String(x.text || '').slice(0, 2000) })).filter((x) => x.text) }; if (keep) d.direction.proposal = keep; }
     if (notes) d.notes = notes.map((n) => ({ text: String(n.text || '').slice(0, 400), by: n.by || s.user })).filter((n) => n.text);
     if (ideas) d.ideas = ideas.map((i) => ({ id: String(i.id), kind: String(i.kind || 'Idea').slice(0, 30), section: i.section || null, text: String(i.text || '').slice(0, 600), by: i.by || s.user, status: ['open', 'yes', 'no'].includes(i.status) ? i.status : 'open' })).filter((i) => i.text);
     d.editedBy = s.user; d.editedAt = new Date().toISOString(); writeJson(board(folder), d); return { ok: true };

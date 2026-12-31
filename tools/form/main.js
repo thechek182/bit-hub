@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 
-const TOOL_VERSION = '0.1.0';
+const TOOL_VERSION = '0.1.1';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -29,7 +29,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     return {
       ok: true, transcriptAt: when(L('transcript.json')), scenes: fs.existsSync(L('scenes.json')),
       board: board ? { at: when(L('storyboard.json')), sections: secs.length, toMake: secs.filter((s) => s.from == null).length, goal: board.goal || null, draftedBy: board.draftedBy || null,
-        direction: dir.kind || dir.point ? [dir.kind, dir.point].filter(Boolean).join('. ') : null, proposal: !!dir.proposal,
+        direction: dir.kind || dir.point || (dir.entries || []).some((x) => x.by !== 'claude') ? [dir.kind, ((dir.entries || []).length ? dir.entries.length + ((dir.entries || []).length === 1 ? ' note' : ' notes') + ' on the direction' : dir.point)].filter(Boolean).join('. ') : null, proposal: !!dir.proposal || (dir.entries || []).some((x) => x.by === 'claude'),
         fittedAt: board.fitted ? Date.parse(board.fitted.at) || 0 : 0, reasons: secs.reduce((n, s) => n + Object.keys(s.why || {}).length, 0),
         picked: secs.reduce((n, s) => n + (s.added || []).length + (s.must || []).length, 0),
         ideasOpen: (board.ideas || []).filter((i) => i.status === 'open').length, ideasUsed: (board.ideas || []).filter((i) => i.status === 'yes').length } : null,

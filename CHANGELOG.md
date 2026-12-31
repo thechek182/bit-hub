@@ -1,5 +1,12 @@
 # BiT Hub changelog
 
+## 0.22.0 - 2026-12-31
+- Story Board 0.5.0, a rethink of the screen. The outline is now a strip of one-line sections: name, a bar showing length against its aim, and small tags for what is waiting. Click one to open it. A note about a clip sits on that clip, not in a pile above the list. Renaming, the stretch of recording and the length are behind "Change this section".
+- Episode goals: the direction is now a running list anyone adds to. Claude's read is the first entry; type your own under it, and edit or remove any of them.
+- Ideas: each is one line with play buttons right on it. A play button now plays the whole bit, not a few seconds, and "Play all" runs every bit an idea mentions back to back. Click the text to read all of it and see what is said.
+- Less text everywhere. The details about the board are folded away under "About this board".
+- Fixed: Story Board, Marker, BiT Sense and BiT Form did not show the "update is ready, restart" bar. They do now.
+
 ## 0.21.0 - 2026-12-31
 - New: BiT Form 0.1.0, the conductor for the Shape section. It sits beside the "Shape the video" heading, like BiT Sense does for understanding. One checklist for an episode: outline, direction, moments, picking, ideas, sending, making. It runs what can run, and says what is waiting on you and what is waiting on Claude.
 - It goes back and forth: new moments from Marker call for a new pick, and a changed board calls for sending again.
