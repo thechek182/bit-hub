@@ -29,7 +29,7 @@
     if (!p) return explain('No project yet', 'In the BiT Hub window, go to Projects, make a project and add its recording. Run BiT Sense on it. Then come back.');
     const r = await api.load(p.folder);
     if (!r.hasTranscript) return explain('Run BiT Sense on "' + p.name + '" first', 'Marker picks moments from what Mumble, Listener and Watcher found. It needs at least the transcript, and it does much better with all three and with Claude\'s scene log.');
-    if (!r.layer) return explain('Find the moments in "' + p.name + '"', 'Marker looks for the moments worth keeping: runs of laughter, the loudest moments, mentions of things outside the game, anything you marked in Mumble, and the setups that later jokes depend on. It shows each one with its reasons. Keep means it is good material: it goes into a pool, and Story Board builds the video from that pool. Nothing is cut here.', 'Find the moments', find);
+    if (!r.layer) return explain('Find the moments in "' + p.name + '"', 'Marker looks for the moments worth keeping: runs of laughter, the loudest moments, mentions of things outside the game, anything you marked in Mumble, and the setups that later jokes depend on. It shows each one with its reasons. Story Board picks from everything found, so you do not have to go through them. A Keep goes to the front of the line and a Drop is never used. Nothing is cut here.', 'Find the moments', find);
     show(r, p);
   }
 

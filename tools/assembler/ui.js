@@ -34,7 +34,7 @@
     card.appendChild(el('h2', null, 'Make the video for "' + p.name + '"'));
     let block = null;
     if (!d.recording) block = 'This project has no video recording. Add it on the Projects screen in BiT Hub.';
-    else if (!d.parts.length) block = 'Nothing is marked to keep yet. Open the Cutter, mark the parts to keep, then come back.';
+    else if (!d.parts.length) block = 'Nothing is picked yet. Send the board from Story Board, or mark parts to keep in the Cutter, then come back.';
     else if (!d.engineReady) block = 'Open Mumble once first. It sets up the parts Assembler needs.';
     if (block) card.appendChild(el('div', 'as-block', block));
     else {

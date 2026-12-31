@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.8.1';
+const TOOL_VERSION = '0.8.2';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -187,13 +187,15 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const r = fit(folder, d); suggest(folder, d); writeJson(board(folder), d); return Object.assign({ ok: true }, r);
   });
   // Hand the board to the Cutter and Assembler: the clips become the kept parts, in board order.
-  ipcMain.handle('storyboard:send', (e, folder) => {
+  ipcMain.handle('storyboard:send', (e, folder, force) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const d = readJson(board(folder)); if (!d || d.formatVersion !== 2) return { ok: false, error: 'There is no story board yet.' };
     const f = fill(folder, d); const planFile = path.join(dirOf(folder), 'plan.json'); const plan = readJson(planFile) || { formatVersion: 1, instructions: [] };
     const now = new Date().toISOString(); let n = 0; const made = [];
     f.sections.forEach((sec) => sec.clips.forEach((c) => { n++; made.push({ id: 'section-' + String(n).padStart(3, '0'), type: 'section', start: +(+c.start).toFixed(2), end: +(+c.end).toFixed(2), order: n, part: sec.title, added_by: 'story board', decided_by: s.user, at: now, reason: 'From the story board: ' + sec.title }); }));
     if (!n) return { ok: false, error: 'Nothing is picked yet. Press "Fit to the goal", or put some moments in.' };
+    const touched = (plan.instructions || []).filter((i) => i.type === 'section' && (i.changed_in === 'cutter' || i.added_by === 'cutter')).length;
+    if (touched && !force) return { ok: false, ask: touched + (touched === 1 ? ' part was' : ' parts were') + ' changed in the Cutter. Sending the board again replaces them with the board\'s clips, and that trimming is lost. Send anyway?' };
     plan.instructions = (plan.instructions || []).filter((i) => i.type !== 'section').concat(made);
     writeJson(planFile, plan);
     return { ok: true, clips: n, seconds: made.reduce((x, c) => x + (c.end - c.start), 0), toMake: f.sections.filter((x) => x.made).length };

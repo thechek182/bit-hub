@@ -30,14 +30,14 @@
     if (!p) return explain('No project yet', 'In the BiT Hub window, go to Projects, make a project and add its recording. Then come back.');
     const r = await api.load(p.folder);
     if (!r.ok) return explain('Add the recording for "' + p.name + '" first', 'This project has no recording yet. Add it on the Projects screen in BiT Hub, then come back.');
-    S.d = r; S.sections = r.sections.map((x) => ({ start: x.start, end: x.end }));
+    S.d = r; S.sections = r.sections.map((x) => ({ start: x.start, end: x.end, part: x.part || null }));
     build();
   }
 
   async function save() {
     const r = await api.save({ folder: S.folder, sections: S.sections });
     if (!r.ok) { note(r.error); return; }
-    S.sections = r.sections.map((x) => ({ start: x.start, end: x.end })); saved(); draw();
+    S.sections = r.sections.map((x) => ({ start: x.start, end: x.end, part: x.part || null })); saved(); draw();
   }
   const inCut = (t) => S.sections.some((x) => t >= x.start && t < x.end);
   const keptTotal = () => S.sections.reduce((n, x) => n + (x.end - x.start), 0);
@@ -145,7 +145,13 @@
   function addSection(from, to) {
     if (from == null) { note('Mark where the part starts first ("Start here"), then where it stops.'); return; }
     if (to - from < 0.1) { note('The stop has to come after the start (' + clock(from) + ').'); return; }
-    note(''); S.sections.push({ start: from, end: to }); S.from = null; save();
+    note('');
+    if (S.sections.some((x) => x.part)) {   // the parts are in Story Board's order: change the one it touches, or slot the new one in beside its neighbour
+      const hit = S.sections.find((x) => from < x.end && to > x.start);
+      if (hit) { hit.start = Math.min(hit.start, from); hit.end = Math.max(hit.end, to); }
+      else { let at = -1; S.sections.forEach((x, n) => { if (x.start <= from && (at < 0 || x.start >= S.sections[at].start)) at = n; }); S.sections.splice(at + 1, 0, { start: from, end: to, part: at >= 0 ? S.sections[at].part : S.sections[0].part }); }
+    } else S.sections.push({ start: from, end: to });
+    S.from = null; save();
   }
 
   function draw() {
@@ -175,7 +181,9 @@
     // the list of parts
     const list = S.list; list.innerHTML = '';
     if (!S.sections.length) list.appendChild(el('div', 'empty', 'Nothing is kept yet. Play the recording, click "Start here" where a good part begins and "Stop here" where it ends.'));
+    const ordered = S.sections.some((x) => x.part); if (ordered) list.appendChild(el('div', 'ct-order', 'In Story Board\'s order. Trim a part with Start and Stop on its lines; the order stays.'));
     S.sections.forEach((x, n) => {
+      if (ordered && (!n || S.sections[n - 1].part !== x.part)) list.appendChild(el('div', 'ct-part', x.part || 'Added in the Cutter'));
       const row = el('div', 'ct-section');
       const t = el('button', 't', clock(x.start) + ' to ' + clock(x.end)); t.title = 'Play this part'; t.addEventListener('click', () => { stopPreview(); S.player.currentTime = x.start; S.player.play().catch(() => {}); S.stopAt = x.end; }); row.appendChild(t);
       row.appendChild(el('span', 'len', clock(x.end - x.start)));

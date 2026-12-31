@@ -53,3 +53,7 @@
 .ct-scene .fold:hover { color: var(--phos); }
 .ct-line.thread .txt { color: #ffd76a; }
 .chip.thr-reference { border-color: rgba(111,211,255,.5); color: #6fd3ff; } .chip.thr-reference.on { background: #6fd3ff; color: #06100a; }
+
+/* parts that came from Story Board keep its order and its section names */
+.ct-order { padding: 8px 12px; font-size: 12px; color: var(--mute); border-bottom: 1px solid var(--line); }
+.ct-part { padding: 8px 12px 2px; font: 700 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--phos); }

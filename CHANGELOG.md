@@ -1,5 +1,12 @@
 # BiT Hub changelog
 
+## 0.27.0 - 2026-12-31
+Second polish pass: how the tools fit together, and what each one says when it has nothing to show.
+- Fixed: the Cutter put the parts back into recording order, and dropped their section names, the moment you changed anything in it. An episode that opens on a tease from the end lost that order. The Cutter 0.5.0 now keeps Story Board's order and shows the parts under their section names. Start and Stop on a line trim or stretch the part they touch, in place.
+- Story Board asks before sending again when parts were changed in the Cutter, because sending replaces that trimming.
+- Marker's and Assembler's first screens describe how things work now: Story Board picks, and the video is made from what it sends.
+- Checked every tool with no recording and with a recording that has not been worked on yet. Each one says what to do next.
+
 ## 0.26.0 - 2026-12-31
 A polish pass over every tool. Nothing new, just things put right.
 - BiT Sense and BiT Form: the right-hand side of each step had a stray dark panel behind it. Gone.
