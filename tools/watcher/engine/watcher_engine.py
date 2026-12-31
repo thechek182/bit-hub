@@ -44,7 +44,10 @@ def scan(a):
     os.makedirs(a.stills, exist_ok=True)
     for f in os.listdir(a.stills):
         if f.endswith(".jpg"):
-            os.remove(os.path.join(a.stills, f))
+            try:
+                os.remove(os.path.join(a.stills, f))
+            except OSError:      # a folder that does not allow deleting: old stills stay, new ones overwrite by name
+                pass
 
     # Moments other tools already flagged. Each gets a still.
     wanted = []   # (time, reason)
@@ -200,7 +203,10 @@ def make_sheets(stills_dir, stills, prefix, per=25, cols=5, tw=384, th=216):
     os.makedirs(out_dir, exist_ok=True)
     for f in os.listdir(out_dir):
         if f.startswith(prefix):
-            os.remove(os.path.join(out_dir, f))
+            try:
+                os.remove(os.path.join(out_dir, f))
+            except OSError:
+                pass
     index = []
     bar = 18
     for k in range(0, len(stills), per):
