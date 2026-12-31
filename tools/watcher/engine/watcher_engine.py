@@ -11,7 +11,7 @@ import os
 import sys
 import time
 
-ENGINE_VERSION = "0.1.0"
+ENGINE_VERSION = "0.2.0"
 FROZEN = 0.01         # below this, nothing on screen changed since the last look
 EVERY = 30.0          # a backstop still at least this often
 STILL_WIDTH = 960
@@ -179,15 +179,52 @@ def scan(a):
     return 0
 
 
+def look(a):
+    """Go back for a closer look: save a still at each exact time asked for. Used when a scene was not understood the first time."""
+    import av
+    os.makedirs(a.stills, exist_ok=True)
+    want = sorted(float(x) for x in a.times.split(",") if x.strip())
+    src = av.open(a.input)
+    v = src.streams.video[0]
+    v.codec_context.thread_type = "AUTO"
+    made = []
+    for t in want:
+        src.seek(int(max(0.0, t - 0.2) * 1e6), backward=True, any_frame=False)
+        for frame in src.decode(v):
+            if frame.pts is None:
+                continue
+            ft = float(frame.pts * v.time_base)
+            if ft >= t - 0.02:
+                name = "c%06d.jpg" % int(round(t * 10))
+                h = int(round(frame.height * STILL_WIDTH / frame.width / 2) * 2)
+                write_jpeg(frame.reformat(width=STILL_WIDTH, height=h, format="yuvj420p"), os.path.join(a.stills, name))
+                made.append({"t": round(ft, 2), "file": name, "why": ["closer look"]})
+                break
+    src.close()
+    if a.out and os.path.exists(a.out):       # add them to the layer so the screen shows them
+        with open(a.out, encoding="utf-8") as f:
+            layer = json.load(f)
+        have = {s["file"] for s in layer.get("stills", [])}
+        layer["stills"] = sorted(layer.get("stills", []) + [m for m in made if m["file"] not in have], key=lambda s: s["t"])
+        layer.setdefault("summary", {})["stills"] = len(layer["stills"])
+        with open(a.out + ".part", "w", encoding="utf-8") as f:
+            json.dump(layer, f, ensure_ascii=False)
+        os.replace(a.out + ".part", a.out)
+    say("done", stills=len(made), files=[m["file"] for m in made])
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("scan")
     s.add_argument("--input", required=True); s.add_argument("--out", required=True); s.add_argument("--stills", required=True)
     s.add_argument("--transcript"); s.add_argument("--listener"); s.add_argument("--by", default="unknown")
+    k = sub.add_parser("look")
+    k.add_argument("--input", required=True); k.add_argument("--stills", required=True); k.add_argument("--times", required=True); k.add_argument("--out")
     a = p.parse_args()
     try:
-        sys.exit(scan(a))
+        sys.exit(look(a) if a.cmd == "look" else scan(a))
     except Exception as e:  # noqa: BLE001
         say("error", text="%s: %s" % (type(e).__name__, e))
         sys.exit(1)

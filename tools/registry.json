@@ -9,6 +9,14 @@
   ],
   "tools": [
     {
+      "id": "sense",
+      "name": "BiT Sense",
+      "stage": "Understand the footage",
+      "job": "Runs Mumble, Listener and Watcher in the right order, so each helps the others.",
+      "status": "ready",
+      "version": "0.1.0"
+    },
+    {
       "id": "mumble",
       "name": "Mumble",
       "stage": "Understand the footage",

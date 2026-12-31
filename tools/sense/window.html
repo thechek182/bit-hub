@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' file:; style-src 'self'; script-src 'self'">
+<title>BiT Sense</title>
+<link rel="stylesheet" href="../../app/hub.css">
+<link rel="stylesheet" href="../mumble/ui.css">
+<link rel="stylesheet" href="../listener/ui.css">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body class="toolwin">
+<div class="tw-update" id="twUpdate" hidden></div>
+<header class="tw-top">
+  <div class="mm-head"><img src="icon.svg" alt=""><div><h1>BiT Sense</h1><div class="sub">Understands a recording: runs Mumble, Listener and Watcher in the right order, so each helps the others. <span id="snVersion"></span></div></div></div>
+  <div class="tw-pick"><label for="snProject">Project</label><select id="snProject"></select></div>
+  <div class="tw-who"><div id="twWho"></div></div>
+</header>
+<div class="msg tw-note" id="snNote"></div>
+<main class="tw-body" id="snBody"></main>
+<script src="ui.js"></script>
+</body>
+</html>

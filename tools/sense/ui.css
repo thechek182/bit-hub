@@ -1,0 +1,21 @@
+/* BiT Sense */
+.sn-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; max-width: 980px; margin-bottom: 14px; }
+.sn-head h2 { margin: 0; color: #e8efe9; }
+.sn-head button { padding: 11px 24px; white-space: nowrap; }
+.sn-steps { max-width: 980px; border: 1px solid var(--line); border-radius: 8px; background: #0d100e; }
+.sn-step { display: grid; grid-template-columns: 44px 1fr 150px; gap: 14px; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.06); border-left: 4px solid #3b4742; }
+.sn-step:last-child { border-bottom: 0; }
+.sn-step .num { font: 700 20px var(--mono); color: var(--mute); }
+.sn-step .why { color: var(--mute); font-size: 13px; margin: 2px 0 6px; }
+.sn-step .detail { font-size: 13px; }
+.sn-step .late { color: var(--warn); font-size: 12px; margin-top: 6px; }
+.sn-step .side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.sn-step .badge { font: 700 10px var(--mono); letter-spacing: 1px; text-transform: uppercase; padding: 3px 8px; border-radius: 3px; background: #3b4742; color: #e8efe9; }
+.sn-step .mm-progress { margin: 8px 0 0; }
+.s-done { border-left-color: var(--phos); } .s-done .badge { background: var(--phos); color: #06100a; } .s-done .num { color: var(--phos); }
+.s-ready { border-left-color: #ffd76a; } .s-ready .badge { background: #ffd76a; color: #06100a; }
+.s-you { border-left-color: #ffb347; } .s-you .badge { background: #ffb347; color: #06100a; }
+.s-claude { border-left-color: #6fd3ff; } .s-claude .badge { background: #6fd3ff; color: #06100a; }
+.s-running { border-left-color: #fff; } .s-running .badge { background: #fff; color: #06100a; }
+.s-waiting, .s-blocked { opacity: .6; }
+.sn-foot { max-width: 980px; color: var(--mute); font-size: 12px; margin-top: 12px; line-height: 1.5; }

@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.12.0 - 2026-12-31
+- New: BiT Sense 0.1.0. One checklist for understanding a recording. It runs Watcher, Listener and Watcher again in the right order with one button, and shows which steps are done, which need you (tagging tracks in Mumble) and which need Claude (reading the screen, writing the scene log).
+- BiT Sense has no engine of its own. Mumble, Listener and Watcher stay separate tools.
+- Watcher's engine can now go back for a closer look: stills at any exact moments asked for, when a scene was not understood the first time. No button yet; Claude asks for them.
+
 ## 0.11.0 - 2026-12-31
 - Scene log. A project can now have a scene log: what is on screen, start to finish (title screen, character creator, intro story, each boss, each shop...). For now Claude writes it by looking at Watcher's stills.
 - Cutter 0.2.0 uses it: a coloured scene bar under the timeline, and a heading above each scene's lines saying what is on screen, with "Keep this scene".

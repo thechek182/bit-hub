@@ -19,6 +19,12 @@ contextBridge.exposeInMainWorld('hub', {
     showRender: (o) => ipcRenderer.invoke('assembler:showRender', o),
     onProgress: (fn) => ipcRenderer.on('assembler:progress', (e, m) => fn(m))
   },
+  sense: {
+    status: () => ipcRenderer.invoke('sense:status'),
+    remember: (folder) => ipcRenderer.invoke('sense:remember', folder),
+    projects: () => ipcRenderer.invoke('sense:projects'),
+    state: (folder) => ipcRenderer.invoke('sense:state', folder)
+  },
   cutter: {
     status: () => ipcRenderer.invoke('cutter:status'),
     remember: (folder) => ipcRenderer.invoke('cutter:remember', folder),
