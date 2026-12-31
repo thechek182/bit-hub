@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.2.0';
+const TOOL_VERSION = '0.2.1';
 
 exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings, readJson }) {
   // Watcher borrows the private Python that Mumble sets up.

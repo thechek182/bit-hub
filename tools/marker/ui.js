@@ -57,7 +57,7 @@
     const facts = el('div', 'mm-legend'); left.appendChild(facts);
     const u = D.used || {};
     facts.appendChild(el('div', null, 'Picked from: ' + (u.laughs || 0) + ' laughs, ' + (u.loud || 0) + ' loud moments' + (u.threads ? ', outside references' : '') + (u.scenes ? ', the scene log' : '') + ', and anything marked in Mumble.' + (u.listener ? '' : ' Listener has not run, so there are no laughs or loud moments to go on.') + (u.scenes ? '' : ' There is no scene log yet, so setups cannot be found.')));
-    facts.appendChild(el('div', null, 'These are suggestions made by simple rules. Marker does not know yet what you find funny. Every Keep and Drop is recorded, and that is what it will learn from.'));
+    facts.appendChild(el('div', null, 'Story Board picks from everything listed here, so you do not have to go through them. A Keep goes to the front of the line and a Drop is never used. Both are recorded, and that is what Marker will learn from.'));
     const again = el('button', 'ghost', 'Find the moments again'); again.title = 'Run again after BiT Sense has learned more. Your Keep and Drop answers are kept.'; again.addEventListener('click', find); left.appendChild(again);
     work.appendChild(left);
     const right = el('div', 'mm-right');

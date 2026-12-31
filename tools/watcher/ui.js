@@ -69,7 +69,7 @@
     [['Stills saved', L.summary.stills], ['Quiet, screen moving', q.moving || 0], ['Quiet, screen frozen', (q.frozen || 0) + (q['mostly frozen'] || 0)], ['Frozen in total', clock(L.summary.frozenSeconds || 0)]].forEach(([k, v]) => { const d = el('div', 'mm-stat'); d.appendChild(el('b', null, String(v))); d.appendChild(el('span', null, k)); stats.appendChild(d); });
     left.appendChild(stats);
     const facts = el('div', 'mm-legend');
-    if (quietN) facts.appendChild(el('div', null, 'Of the ' + quietN + ' stretches where nobody talks, the screen was moving in ' + (q.moving || 0) + '. Quiet does not mean nothing is happening.'));
+    if (quietN) facts.appendChild(el('div', null, (quietN === 1 ? 'Nobody talks for one stretch, and the screen was ' + (q.moving ? 'moving' : 'frozen') + ' in it.' : 'Of the ' + quietN + ' stretches where nobody talks, the screen was moving in ' + (q.moving || 0) + '.') + ' Quiet does not mean nothing is happening.'));
     else facts.appendChild(el('div', null, 'Listener had not run when Watcher did, so there are no quiet stretches, laughs or loud moments to show. Run Listener, then click "Watch again".'));
     facts.appendChild(el('div', null, 'Watcher measures the picture. It does not understand it. "Moving" means something on screen changed, not that it was interesting. On this recording it looked about every ' + (L.summary.secondsBetweenLooks || 0).toFixed(1) + ' seconds.'));
     left.appendChild(facts);
@@ -119,7 +119,7 @@
           if (after) row.appendChild(el('div', 'wt-said', 'After: ' + after));
           frag.appendChild(row);
         });
-        shown.textContent = n + ' quiet stretches, longest first';
+        shown.textContent = n + (n === 1 ? ' quiet stretch' : ' quiet stretches, longest first');
       } else {
         const grid = el('div', 'wt-grid');
         L.stills.filter((s) => S.view === 'all' || s.why.includes(S.view)).forEach((s) => {

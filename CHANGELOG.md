@@ -1,5 +1,17 @@
 # BiT Hub changelog
 
+## 0.26.0 - 2026-12-31
+A polish pass over every tool. Nothing new, just things put right.
+- BiT Sense and BiT Form: the right-hand side of each step had a stray dark panel behind it. Gone.
+- Every tool: a button that cannot be pressed now looks dimmed, so "Nothing to run right now" no longer looks like something to click.
+- Story Board: "Make a new draft" and "Send to the Cutter" no longer touch.
+- Cutter: "What is on screen" sits on its own line under every scene heading.
+- Watcher and BiT Sense: one of something is no longer written as "1 stretches" or "1 words".
+- Mumble says in words whether it runs on the graphics card or the processor.
+- Marker says what it is for now: Story Board picks from what it finds, so going through every moment is optional.
+- Assembler says the video is made in Story Board's order.
+- Utilities describes what Claude does today, including shaping the episode.
+
 ## 0.25.0 - 2026-12-31
 - Story Board 0.8.0. A transition now shows in full, however long it is. Each join can hold several options: open it to see them, press "Use this" on the one you want, or write your own. New kind, "From the game", for when the game's own screen change carries it.
 - Ideas can say how they will be used: Overlay, Sound, Video, Voiceover, Text on screen or Cut, plus your own words on what happens and where it comes back. That shows on the To make list.

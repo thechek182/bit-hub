@@ -1,4 +1,5 @@
 /* Story Board */
+.mm-left > .wt-btns { display: flex; gap: 8px; margin-top: 10px; } .mm-left > .wt-btns button { flex: 1; }
 .sb-list { padding: 10px; }
 .sb-sec { border: 1px solid var(--line); border-radius: 8px; background: #111512; margin-bottom: 10px; padding: 10px 12px; }
 .sb-head { display: grid; grid-template-columns: 30px 1fr auto auto auto; gap: 8px; align-items: center; }

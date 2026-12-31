@@ -15,7 +15,7 @@
   async function refresh() {
     const st = await api.status(); S.engine = st.engine;
     if (st.tuning) { if (st.tuning.fillers && st.tuning.fillers.length) FILLER = new Set(st.tuning.fillers); CHECK = Object.assign(CHECK, st.tuning.check); }
-    $('mmVersion').textContent = 'v' + st.version + (st.engine ? (st.engine.gpuCount > 0 ? ' - graphics card' : ' - processor') : '');
+    $('mmVersion').textContent = 'v' + st.version + (st.engine ? (st.engine.gpuCount > 0 ? ' - runs on the graphics card' : ' - runs on the processor (slower)') : '');
     S.projects = await api.projects();
     const sel = $('mmProject'); const keep = S.folder || st.lastProject; sel.innerHTML = '';
     if (!S.projects.length) { const o = el('option', null, 'No projects yet'); o.value = ''; sel.appendChild(o); }

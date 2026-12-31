@@ -14,7 +14,7 @@
       "stage": "Understand the footage",
       "job": "Runs Mumble, Listener and Watcher in the right order, so each helps the others.",
       "status": "ready",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "conductor": true
     },
     {
@@ -23,7 +23,7 @@
       "stage": "Understand the footage",
       "job": "Transcribes every voice, word by word. Learns how we talk.",
       "status": "ready",
-      "version": "0.16.1"
+      "version": "0.16.2"
     },
     {
       "id": "watcher",
@@ -31,7 +31,7 @@
       "stage": "Understand the footage",
       "job": "Looks at the picture: moving or frozen, and a still of every moment that matters.",
       "status": "ready",
-      "version": "0.2.0"
+      "version": "0.2.1"
     },
     {
       "id": "listener",
@@ -47,7 +47,7 @@
       "stage": "Shape the video",
       "job": "Runs Story Board, Marker, Cutter and Assembler back and forth, and says what is waiting on whom.",
       "status": "ready",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "conductor": true
     },
     {
@@ -56,15 +56,15 @@
       "stage": "Shape the video",
       "job": "Decides what the episode is: the sections, the length, the notes and ideas, and a first pick of moments that fits.",
       "status": "ready",
-      "version": "0.8.0"
+      "version": "0.8.1"
     },
     {
       "id": "marker",
       "name": "Marker",
       "stage": "Shape the video",
-      "job": "Finds the moments worth keeping and says why. Keep puts a moment in the pool.",
+      "job": "Finds every moment worth a look and says why. Story Board picks from them.",
       "status": "ready",
-      "version": "0.3.0"
+      "version": "0.3.1"
     },
     {
       "id": "cutter",
@@ -72,7 +72,7 @@
       "stage": "Shape the video",
       "job": "Start, stop, keep what is between.",
       "status": "ready",
-      "version": "0.4.0"
+      "version": "0.4.1"
     },
     {
       "id": "assembler",
@@ -80,7 +80,7 @@
       "stage": "Shape the video",
       "job": "Turns the kept parts into one finished video file.",
       "status": "ready",
-      "version": "0.2.0"
+      "version": "0.2.1"
     },
     {
       "id": "leveler",

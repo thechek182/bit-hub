@@ -29,7 +29,7 @@
     add('watch1', 'watcher', 'Watcher takes a first look', 'Stills across the whole recording, so the screen can be read before anything is transcribed.',
       !d.recording ? 'blocked' : (w ? 'done' : 'ready'), !d.recording ? 'Add the recording on the Projects screen in BiT Hub first.' : (w ? w.stills + ' stills saved' : 'About a minute.'), { run: () => hub.watcher.run(S.folder) });
     add('words', 'claude', 'Read the screen', 'Names, boss names and menu labels that are written on screen. Mumble then knows how to spell them and stops asking about them.',
-      d.screenWords ? 'done' : (w ? 'claude' : 'waiting'), d.screenWords ? d.screenWords.count + ' words: ' + d.screenWords.sample.join(', ') + (d.screenWords.count > 8 ? '...' : '') : (w ? 'Claude does this by looking at the stills. Set Claude up from Utilities, AI Handbook in BiT Hub, then tell it this project is ready to read.' : 'Needs the first look.'));
+      d.screenWords ? 'done' : (w ? 'claude' : 'waiting'), d.screenWords ? d.screenWords.count + (d.screenWords.count === 1 ? ' word: ' : ' words: ') + d.screenWords.sample.join(', ') + (d.screenWords.count > 8 ? '...' : '') : (w ? 'Claude does this by looking at the stills. Set Claude up from Utilities, AI Handbook in BiT Hub, then tell it this project is ready to read.' : 'Needs the first look.'));
     add('mumble', 'mumble', 'Mumble transcribes', 'Who said what, and when.',
       t ? 'done' : (d.recording ? 'you' : 'waiting'), t ? t.lines + ' spoken lines, ' + t.checked + ' checked by a person' : 'Open Mumble, say who is on each track, and transcribe. This is the one step that needs you.', { open: 'mumble', late: t && d.screenWords && d.screenWords.at > t.at });
     add('listen', 'listener', 'Listener listens', 'The laughs, the quiet stretches, the loud moments and the swears.',
@@ -38,7 +38,7 @@
     add('watch2', 'watcher', 'Watcher looks again', 'A still of every quiet stretch, laugh and loud moment, now that Listener has found them.',
       !li ? 'waiting' : (fresh ? 'done' : 'ready'), fresh ? w.quiet + ' quiet stretches with stills' : (li ? 'About a minute.' : 'Needs Listener.'), { run: () => hub.watcher.run(S.folder) });
     add('scenes', 'claude', 'Scene log', 'What is on screen from start to finish. Cutter shows it beside the transcript.',
-      d.scenes ? 'done' : (fresh ? 'claude' : 'waiting'), d.scenes ? d.scenes.count + ' scenes, written by ' + cap(d.scenes.by) : (fresh ? 'Claude writes this from the stills. Set Claude up from Utilities, AI Handbook in BiT Hub, then tell it this project is ready to read.' : 'Needs the second look.'));
+      d.scenes ? 'done' : (fresh ? 'claude' : 'waiting'), d.scenes ? d.scenes.count + (d.scenes.count === 1 ? ' scene' : ' scenes') + (d.scenes.by ? ', written by ' + cap(d.scenes.by) : '') : (fresh ? 'Claude writes this from the stills. Set Claude up from Utilities, AI Handbook in BiT Hub, then tell it this project is ready to read.' : 'Needs the second look.'));
     return steps;
   }
   const LABEL = { done: 'Done', ready: 'Can run now', you: 'Needs you', claude: 'Needs Claude', waiting: 'Waiting', blocked: 'Blocked', running: 'Running', failed: 'Did not finish' };

@@ -102,7 +102,7 @@
         const t = el('button', 't', clock(sc.start)); t.addEventListener('click', () => { stopPreview(); v.currentTime = sc.start; v.play().catch(() => {}); }); h.appendChild(t);
         const mid = el('div', 'what'); mid.appendChild(el('b', null, sc.title)); mid.appendChild(el('span', 'kind', sc.kind + ', ' + clock(sc.end - sc.start))); if (sc.tags && sc.tags.length) { const tg = el('span', 'tags'); sc.tags.forEach((x) => tg.appendChild(el('span', 'tagchip', x))); mid.appendChild(tg); }
         const on = el('div', 'on', sc.onScreen); on.hidden = true; mid.appendChild(on);
-        const more = el('button', 'link more', 'What is on screen'); more.addEventListener('click', () => { on.hidden = !on.hidden; more.textContent = on.hidden ? 'What is on screen' : 'Hide'; }); mid.appendChild(more);
+        const more = el('button', 'link more', 'What is on screen'); more.style.display = 'block'; more.style.marginTop = '4px'; more.addEventListener('click', () => { on.hidden = !on.hidden; more.textContent = on.hidden ? 'What is on screen' : 'Hide'; }); mid.appendChild(more);
         h.appendChild(mid);
         const k = el('button', 'link', 'Keep this scene'); k.title = 'Keep everything from the start of this scene to its end. Scene edges are rough: adjust with Start and Stop on the lines.'; k.addEventListener('click', () => addSection(sc.start, sc.end)); h.appendChild(k);
         frag.appendChild(h);

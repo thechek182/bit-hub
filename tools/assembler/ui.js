@@ -39,7 +39,7 @@
     if (block) card.appendChild(el('div', 'as-block', block));
     else {
       const stats = el('div', 'mm-stats'); [['Parts', d.parts.length], ['Length of the video', clock(d.seconds)], ['From', d.recording]].forEach(([k, v]) => { const s = el('div', 'mm-stat'); s.appendChild(el('b', null, String(v))); s.appendChild(el('span', null, k)); stats.appendChild(s); }); card.appendChild(stats);
-      card.appendChild(el('div', 'mm-legend', 'Assembler joins the kept parts, in order, into one new video file. It uses the sound exactly as recorded (the first audio track). Your recording is not changed. If this PC has an NVIDIA graphics card it is used and the video is made quickly; otherwise expect roughly half the length of the video, or more on a slow PC.'));
+      card.appendChild(el('div', 'mm-legend', 'Assembler joins the kept parts into one new video file, in the order Story Board sent them. Scenes that still have to be made are left out for now. It uses the sound exactly as recorded (the first audio track). Your recording is not changed. If this PC has an NVIDIA graphics card it is used and the video is made quickly; otherwise expect roughly half the length of the video, or more on a slow PC.'));
       const go = el('button', null, 'Make the video'); go.addEventListener('click', () => run(p, d)); card.appendChild(go);
     }
     b.appendChild(card);
