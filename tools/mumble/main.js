@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.14.0';
+const TOOL_VERSION = '0.15.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -233,7 +233,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const model = opts.quality === 'best' ? 'large-v3-turbo' : 'small.en';
     s.mumbleRoles = Object.assign({}, s.mumbleRoles, { [String(opts.trackCount)]: roles }); writeSettings(s);
     await syncMemory().catch(() => {});
-    const typed = String(opts.vocab || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const typed = String(opts.vocab || '').split(',').map((x) => x.trim()).filter(Boolean).concat(screenWords(opts.folder));
     const memFile = path.join(engineHome(), 'memory.json');
     writeJson(memFile, memoryFor(loadMemory(), typed));
     const out = transcriptFile(opts.folder);
@@ -450,10 +450,17 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   });
 
   // ---- word check: ask about the doubtful longer words once, instead of line by line ----
-  function candidates(t) {
+  // Words that were read off the screen for this project (by Watcher, or by Claude looking at Watcher's stills).
+  // A name that is written on screen does not need asking about, and it is spelled the way the screen spells it.
+  function screenWords(folder) {
+    const d = readJson(path.join(projectDir(folder), 'layers', 'screen-words.json'));
+    return ((d && d.words) || []).map((x) => String(x.text || '').trim()).filter(Boolean);
+  }
+  function candidates(t, folder) {
     const done = (t.wordCheck && t.wordCheck.answered) || {};
     const mem = loadMemory(); const watch = {}; const known = {};
     mem.entries.forEach((e) => { if (e.deleted) return; if (e.type === 'watch') watch[e.speaker + ':' + e.word] = e; if (e.type === 'known') known[e.speaker + ':' + e.word] = true; });
+    (folder ? screenWords(folder) : []).forEach((phrase) => phrase.split(/\s+/).forEach((w) => { const k = bare(w); if (k.length >= 3) known['all:' + k] = true; }));
     const groups = {};
     t.segments.forEach((seg) => {
       if (seg.kind !== 'speech') return;
@@ -491,7 +498,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     out.sort((a, b) => b.score - a.score);
     return out.slice(0, TWORD.maxQuestions);
   }
-  ipcMain.handle('mumble:wordCheck', (e, folder) => { const t = readJson(transcriptFile(folder)); return t ? { ok: true, words: candidates(t) } : { ok: false }; });
+  ipcMain.handle('mumble:wordCheck', (e, folder) => { const t = readJson(transcriptFile(folder)); return t ? { ok: true, words: candidates(t, folder) } : { ok: false }; });
 
   // answers: one per place the word was heard, each saying what it should be there (unchanged means it was right).
   ipcMain.handle('mumble:wordAnswer', (e, { folder, key, answers, skip }) => {

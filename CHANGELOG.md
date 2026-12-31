@@ -1,5 +1,8 @@
 # BiT Hub changelog
 
+## 0.10.1 - 2026-12-31
+- Mumble 0.15.0: the first link between tools. Words read off the screen for a project (names typed in a character creator, a boss's name on a health bar, menu labels) are handed to Mumble. It listens for them when transcribing, spells them the way the screen does, and stops asking about them in the word check.
+
 ## 0.10.0 - 2026-12-31
 - New tool: Watcher 0.1.0 (first half). It looks at the picture of the whole recording: where the screen is moving, where it is frozen, and it saves a still of every stretch where nobody talks, every laugh and every loud moment. For each quiet stretch it shows the stills with what was said just before and after, so you can see whether something was happening.
 - Watcher measures the picture. It does not understand it yet. That is the second half, still to be decided.
