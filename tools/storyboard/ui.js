@@ -26,8 +26,8 @@
     const p = S.projects.find((x) => x.folder === S.folder);
     if (!p) return explain('No project yet', 'In the BiT Hub window, go to Projects and pick a project. Then come back.');
     const r = await api.load(p.folder);
-    if (!r.pool) return explain('The pool is empty', r.hasMarks ? 'Open Marker and Keep the moments that are good material. Story Board builds the video from that pool.' : 'Open Marker first and click "Find the moments". Keep the good ones. Story Board builds the video from that pool.');
-    if (!r.board) return explain('Lay out "' + p.name + '"', 'There are ' + r.pool + ' moments in the pool. Story Board groups them into sections by scene, keeps them in order, and points out what looks missing: a joke without its setup, a part that runs long, a jump that needs a bridge. That first draft is made by simple rules. You can then move things yourself, or ask Claude to rework it.', 'Make a first draft', draft);
+    if (!r.hasTranscript) return explain('Run BiT Sense on "' + p.name + '" first', 'Story Board lays out the whole recording before anything is picked. It needs to know what is in it.');
+    if (!r.board) return explain('Lay out "' + p.name + '"', 'Story Board comes first. It breaks the whole recording into sections, each with a purpose, so that moments are picked to fit the story and not the other way round.' + (r.hasScenes ? ' The first draft is made by simple rules from the scene log. Ask Claude to write a better one, or change it yourself.' : ' There is no scene log yet, so the draft will be one big section. Ask Claude for the scene log first for a much better board.'), 'Make a first draft', draft);
     show(r, p);
   }
 
@@ -39,31 +39,36 @@
     const facts = el('div', 'mm-legend'); left.appendChild(facts);
     if (D.summary) facts.appendChild(el('div', 'sb-summary', D.summary));
     facts.appendChild(el('div', null, 'Drafted by ' + (D.draftedBy === 'rules' ? 'simple rules: grouped by scene, in recording order' : cap(D.draftedBy)) + (D.editedBy ? ', then changed by ' + cap(D.editedBy) : '') + '.'));
-    if (r.unused) facts.appendChild(el('div', 'sb-warn', r.unused + (r.unused === 1 ? ' moment in the pool is' : ' moments in the pool are') + ' not on the board. Make a new draft to bring them in (the current board is kept as a backup).'));
+    facts.appendChild(el('div', null, r.pool ? r.pool + ' moments are in the pool from Marker.' + (r.unused ? ' ' + r.unused + ' of them fall outside every section, or were taken out.' : '') : 'No moments are picked yet. The board is the plan; open Marker to fill it.'));
     facts.appendChild(el('div', null, 'To have it reworked, tell your Claude chat what you want: "make it shorter", "open with the Vincent fight", "group the Stone Cold moments". It rewrites the board and you see it here.'));
-    const row = el('div', 'wt-btns'); const again = el('button', 'ghost', 'Make a new draft'); again.addEventListener('click', () => { if (confirm('Replace this board with a fresh draft from the pool? The current one is kept as a backup file.')) draft(); }); row.appendChild(again);
+    const row = el('div', 'wt-btns'); const again = el('button', 'ghost', 'Make a new draft'); again.addEventListener('click', () => { if (confirm('Replace this board with a fresh draft made by simple rules? The current one is kept as a backup file.')) draft(); }); row.appendChild(again);
     const send = el('button', null, 'Send to the Cutter'); send.title = 'The clips on the board become the kept parts, in this order. Cutter is where you trim them. Assembler makes the video.';
     send.addEventListener('click', async () => { const x = await api.send(S.folder); note(x.ok ? 'Sent: ' + x.clips + ' clips, ' + clock(x.seconds) + '. Open the Cutter to trim, or Assembler to make the video.' : x.error); }); row.appendChild(send); left.appendChild(row);
     work.appendChild(left);
     const right = el('div', 'mm-right'); const list = el('div', 'ls-list sb-list'); right.appendChild(list);
-    const save = async () => { const x = await api.save({ folder: S.folder, sections: D.sections }); if (!x.ok) note(x.error); draw(); };
+    const save = async () => { const x = await api.save({ folder: S.folder, sections: D.sections }); if (!x.ok) { note(x.error); return; } const fresh = await api.load(S.folder); D.sections = fresh.board.sections; draw(); };
     function draw() {
-      const total = D.sections.reduce((n, s) => n + s.clips.reduce((x, c) => x + (c.end - c.start), 0), 0);
-      stats.innerHTML = ''; [['Sections', D.sections.length], ['Clips', D.sections.reduce((n, s) => n + s.clips.length, 0)], ['Length', clock(total)], ['Things to look at', D.sections.reduce((n, s) => n + (s.notes || []).length + (s.bridge ? 1 : 0), 0)]].forEach(([k, v]) => { const d = el('div', 'mm-stat'); d.appendChild(el('b', null, String(v))); d.appendChild(el('span', null, k)); stats.appendChild(d); });
+      const total = D.sections.reduce((n, s) => n + s.seconds, 0); const target = D.sections.reduce((n, s) => n + (s.target || 0), 0);
+      stats.innerHTML = ''; [['Sections', D.sections.length], ['Clips picked', D.sections.reduce((n, s) => n + s.clips.length, 0)], ['Length so far', clock(total) + (target ? ' of ' + clock(target) : '')], ['Things to look at', D.sections.reduce((n, s) => n + s.flags.length + (s.notes || []).length + (s.bridge ? 1 : 0), 0)]].forEach(([k, v]) => { const d = el('div', 'mm-stat'); d.appendChild(el('b', null, String(v))); d.appendChild(el('span', null, k)); stats.appendChild(d); });
       list.innerHTML = '';
       D.sections.forEach((sec, n) => {
-        if (sec.bridge) list.appendChild(el('div', 'sb-bridge', 'Bridge needed: ' + sec.bridge));
-        const card = el('div', 'sb-sec'); const head = el('div', 'sb-head');
+        if (sec.bridge) list.appendChild(el('div', 'sb-bridge', 'Bridge: ' + sec.bridge));
+        const card = el('div', 'sb-sec' + (sec.clips.length ? '' : ' empty-sec')); const head = el('div', 'sb-head');
         head.appendChild(el('span', 'num', String(n + 1)));
         const title = el('input'); title.type = 'text'; title.value = sec.title; title.maxLength = 80; title.addEventListener('change', () => { sec.title = title.value.trim() || sec.title; save(); }); head.appendChild(title);
-        head.appendChild(el('span', 'ls-how', clock(sec.clips.reduce((x, c) => x + (c.end - c.start), 0))));
+        head.appendChild(el('span', 'ls-how', clock(sec.seconds) + (sec.target ? ' / ' + clock(sec.target) : '')));
         const up = el('button', 'ghost', 'Up'); up.disabled = n === 0; up.addEventListener('click', () => { D.sections.splice(n - 1, 0, D.sections.splice(n, 1)[0]); save(); });
         const dn = el('button', 'ghost', 'Down'); dn.disabled = n === D.sections.length - 1; dn.addEventListener('click', () => { D.sections.splice(n + 1, 0, D.sections.splice(n, 1)[0]); save(); });
-        head.appendChild(up); head.appendChild(dn); card.appendChild(head);
+        const off = el('button', 'ghost', 'Take off'); off.title = 'Take this whole part off the board.'; off.addEventListener('click', () => { if (confirm('Take "' + sec.title + '" off the board?')) { D.sections.splice(n, 1); save(); } });
+        head.appendChild(up); head.appendChild(dn); head.appendChild(off); card.appendChild(head);
+        const range = el('button', 'link sb-range', 'From the recording: ' + clock(sec.from) + ' to ' + clock(sec.to)); range.title = 'Play from the start of this part of the recording'; range.addEventListener('click', () => play(sec.from, sec.to)); card.appendChild(range);
+        if (sec.purpose) card.appendChild(el('div', 'sb-purpose', sec.purpose));
         (sec.notes || []).forEach((t) => card.appendChild(el('div', 'sb-note', t)));
-        sec.clips.forEach((c, k) => {
+        sec.flags.forEach((t) => card.appendChild(el('div', 'sb-note', t)));
+        sec.clips.forEach((c) => {
           const cr = el('div', 'sb-clip'); const t = el('button', 't', clock(c.start) + ' to ' + clock(c.end)); t.addEventListener('click', () => play(c.start, c.end)); cr.appendChild(t);
-          cr.appendChild(el('span', 'txt', c.text)); const rm = el('button', 'link', 'Take out'); rm.title = 'Take this clip off the board. It stays in the pool.'; rm.addEventListener('click', () => { sec.clips.splice(k, 1); if (!sec.clips.length) D.sections.splice(n, 1); save(); }); cr.appendChild(rm); card.appendChild(cr);
+          cr.appendChild(el('span', 'txt', c.text || '')); const rm = el('button', 'link', 'Take out'); rm.title = 'Take this clip off the board. It stays in the pool.';
+          rm.addEventListener('click', () => { if (c.mark) sec.removed = (sec.removed || []).concat([c.mark]); else sec.extra = (sec.extra || []).filter((x) => !(x.start === c.start && x.end === c.end)); save(); }); cr.appendChild(rm); card.appendChild(cr);
         });
         list.appendChild(card);
       });

@@ -8,3 +8,8 @@
 .sb-clip .t { all: unset; cursor: pointer; font: 12px var(--mono); color: var(--phos); } .sb-clip .txt { color: var(--mute); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-bridge { border: 1px dashed #6fd3ff; color: #6fd3ff; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
 .sb-summary { color: #e8efe9; margin-bottom: 6px; } .sb-warn { color: #ffd76a; }
+
+.sb-head { grid-template-columns: 30px 1fr auto auto auto auto; }
+.sb-range { display: inline-block; margin: 6px 0 0 38px; font-size: 12px; }
+.sb-purpose { color: var(--mute); font-size: 13px; margin: 4px 0 0 38px; line-height: 1.45; }
+.sb-sec.empty-sec { border-style: dashed; }

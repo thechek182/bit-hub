@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.2.0';
+const TOOL_VERSION = '0.3.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -30,10 +30,15 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const lines = t.segments.filter((s) => s.kind === 'speech').sort((a, b) => a.start - b.start);
     if (!lines.length) return { error: 'The transcript has no spoken lines.' };
     const raw = [];   // { start, end, why, weight }
-    const around = (a, b, before, after) => {      // widen to whole lines: start a little before, end a little after
-      let i0 = lines.findIndex((x) => x.end >= a - before); if (i0 < 0) i0 = lines.length - 1;
-      let i1 = i0; while (i1 + 1 < lines.length && lines[i1 + 1].start <= b + after) i1++;
-      return [Math.max(0, lines[i0].start - 0.2), lines[i1].end + 0.3];
+    // A moment is a whole exchange, not a shout on its own. Start where the talking that led to it began (the last real pause before),
+    // and stop at the next pause. Trevor's first review: 8 of 23 moments "needed their setup", and every trim made one longer.
+    const upTo = []; let far = 0; lines.forEach((x, n) => { upTo[n] = far; far = Math.max(far, x.end); });   // latest anyone was still talking before line n
+    const around = (a, b, before, after) => {
+      let i0 = lines.findIndex((x) => x.end >= a); if (i0 < 0) i0 = lines.length - 1;
+      while (i0 > 0 && lines[i0].start - upTo[i0] < 2.0 && a - lines[i0 - 1].start <= Math.max(before, 22)) i0--;
+      let i1 = lines.findIndex((x) => x.start > b) - 1; if (i1 < 0) i1 = lines.length - 1; if (i1 < i0) i1 = i0;
+      while (i1 + 1 < lines.length && lines[i1 + 1].start - Math.max(lines[i1].end, upTo[i1 + 1]) < 1.5 && lines[i1 + 1].end - b <= Math.max(after, 8)) i1++;
+      return [Math.max(0, lines[i0].start - 0.2), Math.max(lines[i1].end, upTo[i1 + 1] || 0, lines[i1].end) + 0.3];
     };
     const ev = (li && li.events) || [];
     // 1. runs of laughter
@@ -58,6 +63,15 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     // merge what overlaps
     raw.sort((a, b) => a.start - b.start); const merged = [];
     raw.forEach((m) => { const last = merged[merged.length - 1]; if (last && m.start <= last.end + 1.5) { last.end = Math.max(last.end, m.end); last.weight += m.weight; if (!last.why.includes(m.why)) last.why.push(m.why); } else merged.push({ start: m.start, end: m.end, weight: m.weight, why: [m.why] }); });
+    const split = [];
+    merged.forEach((mm) => {
+      if (mm.end - mm.start <= 35) { split.push(mm); return; }
+      const inside = lines.filter((x) => x.start >= mm.start - 0.3 && x.end <= mm.end + 0.4); let cuts = [];
+      for (let n = 1; n < inside.length; n++) { const gap = inside[n].start - inside[n - 1].end; if (gap >= 1.2) cuts.push({ at: inside[n].start - 0.2, gap }); }
+      cuts = cuts.sort((x, y) => y.gap - x.gap).slice(0, Math.ceil((mm.end - mm.start) / 30) - 1).map((x) => x.at).sort((x, y) => x - y);
+      let a0 = mm.start; cuts.concat([mm.end]).forEach((cut, n, all) => { if (cut - a0 >= 4) { split.push({ start: a0, end: n === all.length - 1 ? cut : cut - 0.1, weight: mm.weight / all.length, why: mm.why.concat(all.length > 1 ? ['Part ' + (split.filter((s) => s.from === mm).length + 1) + ' of a longer run'] : []), from: mm }); a0 = cut; } });
+    });
+    merged.length = 0; split.forEach((x) => merged.push(x));
     const sceneAt = (m) => ((sc && sc.scenes) || []).find((x) => x.start <= m && m < x.end);
     return { marks: merged.map((m) => { const s = sceneAt((m.start + m.end) / 2); const said = lines.filter((x) => x.end > m.start && x.start < m.end);
       return { id: 'mark-' + Math.round(m.start * 10), start: +m.start.toFixed(2), end: +m.end.toFixed(2), score: +m.weight.toFixed(1), why: m.why, scene: s ? s.title : null, sceneTags: s ? (s.tags || []) : [],
@@ -69,7 +83,8 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const r = findMarks(folder); if (r.error) return { ok: false, error: r.error };
     const old = {}; (((readJson(L(folder, 'marks.json')) || {}).marks) || []).forEach((m) => { if (m.decision || m.note || m.trimmedBy) old[m.id] = m; });
-    const marks = r.marks.map((m) => (old[m.id] ? Object.assign(m, old[m.id].trimmedBy ? { start: old[m.id].start, end: old[m.id].end, foundStart: old[m.id].foundStart, foundEnd: old[m.id].foundEnd, trimmedBy: old[m.id].trimmedBy, text: old[m.id].text } : {}, { decision: old[m.id].decision, decidedBy: old[m.id].decidedBy, note: old[m.id].note || null, noteBy: old[m.id].noteBy || null }) : m));
+    const settled = Object.values(old);
+    const marks = settled.concat(r.marks.filter((m) => !settled.some((o) => m.start < o.end && m.end > o.start))).sort((a, b) => a.start - b.start).map((m) => (old[m.id] ? Object.assign(m, old[m.id].trimmedBy ? { start: old[m.id].start, end: old[m.id].end, foundStart: old[m.id].foundStart, foundEnd: old[m.id].foundEnd, trimmedBy: old[m.id].trimmedBy, text: old[m.id].text } : {}, { decision: old[m.id].decision, decidedBy: old[m.id].decidedBy, note: old[m.id].note || null, noteBy: old[m.id].noteBy || null }) : m));
     writeJson(L(folder, 'marks.json'), { formatVersion: 1, layer: 'marks', addedBy: 'marker', toolVersion: TOOL_VERSION, created: new Date().toISOString(), runBy: s.user, used: r.used, marks });
     return { ok: true };
   });

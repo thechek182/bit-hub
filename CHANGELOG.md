@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.18.0 - 2026-12-31
+- Story Board 0.2.0 now comes first. It lays out the whole recording in sections, each with a purpose and a rough target length, before anything is picked. Kept moments from Marker then show up in the section they belong to, and empty sections say so. It sits before Marker in the hub.
+- Marker 0.3.0, from Trevor's first 23 decisions (8 "needs its setup", every trim made a moment longer, several "cut this down"): a moment is now a whole exchange, from the pause before it to the pause after it, and long runs of laughter are split into parts. Moments you already decided, trimmed or noted are never replaced when Marker runs again.
+- AI Handbook version 5: the board comes first.
+
 ## 0.17.0 - 2026-12-31
 - The Shape section is now three tools with three different jobs. Marker: what is good material. Story Board: what the video is. Cutter: how tight each piece is. Picker and Wish List are gone; their jobs are covered.
 - Marker 0.2.0: Keep now puts a moment in a pool. It no longer goes straight into the video. The preview plays only the moment you picked. Each moment can be lengthened or shortened, and can carry a note ("Cut this down", "Needs its setup", or your own words).

@@ -1,6 +1,6 @@
 # BiT Hub AI Handbook
 
-Version 4, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
+Version 5, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
 
 ## What this is
 
@@ -128,32 +128,39 @@ Answer the ones you can. Change only `status`, `answer`, `evidence` and `answere
 
 `status` is `open`, `answered`, or `for-person` (you looked and could not tell: a person has to decide).
 
-## Shaping the video: the pool and the story board
+## Shaping the video: the story board comes first
 
-Three tools decide what the video is. Understand the difference before changing anything.
+Three tools decide what the video is. The order matters.
 
-- **Marker** finds moments. `layers\marks.json` lists them. A mark with `"decision": "keep"` is in the **pool**: good material, not yet a video. Marks can carry a `note` from the person ("Cut this down", "Needs its setup").
-- **Story Board** turns the pool into a video. `layers\storyboard.json` is sections in order, each with clips.
-- **Cutter** trims. Do not edit `plan.json`; Story Board writes it when the person clicks "Send to the Cutter".
+1. **Story Board** lays out the whole recording first: sections in order, each with a purpose. `layers\storyboard.json`.
+2. **Marker** finds moments. `layers\marks.json`. A mark with `"decision": "keep"` is in the **pool**. A kept mark is shown in whichever section of the board its time falls inside. Marks can carry a `note` from the person ("Cut this down", "Needs its setup").
+3. **Cutter** trims. Do not edit `plan.json`; Story Board writes it when the person clicks "Send to the Cutter".
 
-When the person asks you to rework the video ("make it shorter", "open with the boss fight", "group the Stone Cold moments", "it does not flow"), you rewrite `layers\storyboard.json`. This is the main thing people will ask you for.
+When the person asks you to lay out or rework the video ("make it shorter", "open with the boss fight", "group the Stone Cold moments", "it does not flow"), you write `layers\storyboard.json`. This is the main thing people will ask you for.
 
 ```json
-{ "formatVersion": 1, "layer": "storyboard", "addedBy": "story board", "draftedBy": "claude",
+{ "formatVersion": 2, "layer": "storyboard", "addedBy": "story board", "draftedBy": "claude",
   "summary": "Two sentences: what this video is and how it is laid out.",
-  "sections": [ { "id": "s1", "title": "Meet the Baroness", "notes": ["Why this is here, or what to fix"], "bridge": null,
-                  "clips": [ { "mark": "mark-2130", "start": 213.0, "end": 271.4, "why": ["6 laughs close together"], "note": null, "text": "the lines" } ] } ] }
+  "sections": [ { "id": "s1", "title": "Building the Baroness", "purpose": "Why this part is in the video and what the viewer gets from it.",
+                  "from": 60, "to": 508, "target": 90, "notes": ["Anything the person should know or fix"], "bridge": null,
+                  "removed": [], "extra": [ { "start": 508.0, "end": 520.5, "text": "the lines", "why": ["Sets up the next joke"] } ] } ] }
 ```
+
+- `from` and `to` are the stretch of the **recording** this section draws on, in seconds. Sections are listed in the order they play, which need not be recording order.
+- `target` is roughly how many seconds of finished video this section deserves. Give every section one; they should add up to a sensible video length.
+- You do not list the kept marks. The tool fills each section with the kept marks inside `from`..`to`. Put a mark's id in `removed` to leave it out.
+- `extra` is for clips that are not marks but the story needs: a setup, a reaction, an establishing shot.
 
 Rules for a good board:
 
-1. **It has to flow.** A viewer who never saw the recording must be able to follow it. If a clip depends on something earlier, put that earlier moment in, even if it is not in the pool. You may add a clip that is not a mark: leave `mark` as null and say why in the section's `notes`.
-2. **Use context.** Read the scene log, the threads and the transcript around every clip. A reaction without what caused it is a random clip.
-3. **Order is yours to choose.** Recording order is the default, not a rule. A strong moment can open the video. Moments from one thread can be grouped.
-4. **Name the gaps.** Where the viewer needs help, set `bridge` on the section that follows: a line of voiceover, a title card, a cut to a reaction. Write the actual suggested line.
-5. **Respect the person's notes** on marks, and their must-keeps.
-6. **Start and end clips on whole lines** from the transcript, so no word is clipped.
-7. Set `"draftedBy": "claude"`, write the `summary`, and tell the person in plain words what you changed and why. The old board is theirs: copy it to `storyboard.previous.json` before you overwrite.
+1. **Look at the whole recording first,** then narrow it into sections and what each one is for. Do not start from the clips.
+2. **It has to flow.** A viewer who never saw the recording must be able to follow it. If a moment depends on something earlier, add that as an `extra`.
+3. **Use context.** Read the scene log, the threads and the transcript. A reaction without what caused it is a random clip.
+4. **Order is yours to choose.** A strong moment can open the video. Moments from one thread can be grouped by giving them their own section.
+5. **Name the gaps.** Where the viewer needs help, set `bridge` on the section that follows, with the actual suggested line of voiceover or title card.
+6. **Respect the person's notes** on marks, and their must-keeps.
+7. **Start and end extras on whole lines** from the transcript.
+8. Copy the old board to `storyboard.previous.json` before you overwrite. Write the `summary`. Tell the person in plain words what you changed and why.
 
 ## The loop
 
