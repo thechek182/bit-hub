@@ -1,5 +1,15 @@
 # BiT Hub changelog
 
+## 0.4.0 - 2026-12-30
+- Mumble 0.1.0, the first tool. Open it from the Tools screen.
+- Tag each audio track with who is on it, with a sample of each to listen to. Mumble remembers the setup.
+- Transcribes each voice separately, with a time on every word. Runs on this PC; nothing is uploaded.
+- Script view next to the video. Click a time to play from that line. The line being spoken is highlighted.
+- Words Mumble was unsure of are underlined. Click any word to fix it. Single-word fixes are remembered and applied automatically next time.
+- Laughs and sung or repeated noises are labelled instead of written out as speech. Lines where two people talk at once are marked.
+- "Keep" marks a line as must-keep and writes it into the project's edit plan with your name on it.
+- Search, filters (to check, must-keep, sounds, per person) and export as subtitles or a plain script.
+
 ## 0.3.0 - 2026-12-30
 - New Crew tab. Shows who is connected, when each of us was last seen and which version each PC is on.
 - Shared message thread for the three of us. New messages arrive within a few seconds.

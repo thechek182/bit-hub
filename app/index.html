@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' file:; style-src 'self'; script-src 'self'">
 <title>BiT Hub</title>
 <link rel="stylesheet" href="hub.css">
+<link rel="stylesheet" href="../tools/mumble/ui.css">
 </head>
 <body>
 <div class="shell">
@@ -45,6 +46,15 @@
       <div id="toolList"></div>
     </section>
 
+    <section id="view-mumble" class="view">
+      <header>
+        <div class="mm-head"><img src="../tools/mumble/icon.svg" alt=""><div><h1>Mumble</h1><div class="sub">Transcribes every voice, word by word. <span id="mmVersion"></span></div></div></div>
+        <div class="where"><button class="link" id="mmBack">Back to tools</button></div>
+      </header>
+      <div class="mm-bar"><select id="mmProject"></select><span class="msg grow" id="mmNote"></span></div>
+      <div id="mmBody"></div>
+    </section>
+
     <section id="view-crew" class="view">
       <header><h1>Crew</h1><div class="where" id="crewState"></div></header>
       <div id="crewSetup"></div>
@@ -66,6 +76,7 @@
     </section>
   </main>
 </div>
+<script src="../tools/mumble/ui.js"></script>
 <script src="hub.js"></script>
 </body>
 </html>

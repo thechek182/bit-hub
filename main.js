@@ -194,6 +194,8 @@ ipcMain.handle('changelog:get', () => {
   try { return fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8'); } catch (e) { return ''; }
 });
 
+require('./tools/mumble/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson });
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 980, minHeight: 640,

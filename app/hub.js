@@ -6,7 +6,8 @@
 
   function show(view) {
     document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + view));
-    document.querySelectorAll('.nav').forEach(n => n.classList.toggle('on', n.dataset.view === view));
+    document.querySelectorAll('.nav').forEach(n => n.classList.toggle('on', n.dataset.view === view || (view === 'mumble' && n.dataset.view === 'tools')));
+    if (view === 'mumble') window.Mumble.open();
   }
   document.querySelectorAll('.nav').forEach(n => n.addEventListener('click', () => show(n.dataset.view)));
 
@@ -68,7 +69,8 @@
         const tile = el('div', 'tile');
         tile.appendChild(el('div', 't', t.name));
         tile.appendChild(el('div', 'j', t.job));
-        tile.appendChild(el('span', 'tag' + (t.status === 'ready' ? ' ready' : ''), t.status === 'ready' ? 'Ready' : 'Not built yet'));
+        tile.appendChild(el('span', 'tag' + (t.status === 'ready' ? ' ready' : ''), t.status === 'ready' ? 'Ready  v' + t.version : 'Not built yet'));
+        if (t.status === 'ready') { tile.classList.add('open'); tile.tabIndex = 0; tile.addEventListener('click', () => show(t.id)); tile.addEventListener('keydown', (e) => { if (e.key === 'Enter') show(t.id); }); }
         grid.appendChild(tile);
       });
       box.appendChild(grid);
@@ -207,6 +209,8 @@
   crewSetup('');
 
   const start = location.hash.replace('#', '');
-  if (['projects', 'tools', 'crew', 'changelog'].includes(start)) show(start);
+  window.Mumble.init();
+  $('mmBack').addEventListener('click', () => show('tools'));
+  if (['projects', 'tools', 'crew', 'changelog', 'mumble'].includes(start)) show(start);
   loadInfo(); loadProjects(); loadTools(); loadChangelog();
 })();

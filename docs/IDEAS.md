@@ -21,3 +21,11 @@ Things raised that are not built yet. Each entry says who raised it.
 - Hard cap well under the free 10 GB. Per-file limit. No video files in the library.
 - Limits enforced on Cloudflare's side as well as in the hub.
 - Only trevor, brandon and amanda can read or write the library.
+
+## Mumble, queued for later versions (claude, 2026-12-30)
+- Bundle the speech engine so Brandon and Amanda do not need Python installed.
+- Highlight a range of lines at once, not one line at a time.
+- Re-listen: re-run just one unsure line with the best model.
+- Voice profiles: learn each person's phrasing from corrected transcripts.
+- Share the vocabulary through the library so a fix on one PC reaches the others.
+- Split or merge lines by hand. Change who said a line.
