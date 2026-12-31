@@ -135,41 +135,76 @@
   // ---- the transcript ----
   function stats() {
     const segs = S.data.segments; let words = 0, unsure = 0;
-    segs.forEach((s) => s.words.forEach((w) => { words++; if (w.p < 0.5) unsure++; }));
+    segs.forEach((s) => s.words.forEach((w) => { words++; if (needsCheck(w)) unsure++; }));
     return { lines: segs.length, words, unsure, kept: Object.keys(S.kept).length };
   }
   function drawStats() {
     const st = stats(); const box = $('mmStats'); box.innerHTML = '';
     [['Lines', st.lines], ['Words', st.words], ['To check', st.unsure], ['Must-keep', st.kept]].forEach(([k, v]) => { const d = el('div', 'mm-stat'); d.appendChild(el('b', null, String(v))); d.appendChild(el('span', null, k)); box.appendChild(d); });
   }
+  // Words like "ugh" or "okay" are often unclear to Mumble and never matter. They are not counted as needing a check.
+  const FILLER = new Set(['ugh', 'uh', 'um', 'umm', 'uhh', 'er', 'erm', 'oh', 'ooh', 'oof', 'ah', 'ahh', 'aw', 'aww', 'eh', 'ew', 'eww', 'hm', 'hmm', 'mm', 'mhm', 'huh',
+    'okay', 'ok', 'yeah', 'yep', 'yup', 'yes', 'no', 'nope', 'nah', 'whoa', 'woah', 'wow', 'hey', 'yo', 'ha', 'haha', 'heh', 'geez', 'jeez', 'gosh', 'damn', 'dang',
+    'oops', 'whoops', 'ow', 'ouch', 'boom', 'bam', 'yikes', 'welp', 'well', 'so', 'like', 'right', 'alright', 'what']);
+  const bare = (w) => w.toLowerCase().replace(/[^a-z0-9']/g, '');
+  const isFiller = (w) => FILLER.has(bare(w.w));
+  const needsCheck = (w) => w.p < 0.5 && !isFiller(w);
+  const lineNeedsCheck = (seg) => seg.words.some(needsCheck);
+  const isReaction = (seg) => seg.kind === 'reaction' || (seg.kind === 'speech' && seg.words.length > 0 && seg.words.length <= 4 && seg.words.every(isFiller));
+
   function fillWords(row, seg) {
     const txt = row.querySelector('.txt'); txt.innerHTML = '';
-    if (seg.kind !== 'speech') txt.appendChild(el('span', 'tag2', seg.kind));
+    const kind = seg.kind !== 'speech' ? seg.kind : (isReaction(seg) ? 'reaction' : null);
+    row.classList.toggle('reaction', kind === 'reaction');
+    if (kind) txt.appendChild(el('span', 'tag2', kind));
     if (seg.overlap) txt.appendChild(el('span', 'tag2', 'talking over'));
     seg.words.forEach((w, i) => {
-      const sp = el('span', 'w' + (w.p < 0.5 ? ' unsure' : '') + (w.by ? ' fixed' : '') + (w.auto ? ' auto' : ''), w.w);
-      sp.title = w.by ? 'Fixed by ' + cap(w.by) + ' (was "' + w.was + '")' : (w.auto ? 'Corrected automatically (was "' + w.was + '")' : (w.p < 0.5 ? 'Mumble is not sure about this word. Click to fix it.' : 'Click to fix'));
-      sp.addEventListener('click', () => editWord(row, seg, i, sp));
+      const soft = w.p < 0.5 && isFiller(w);
+      const sp = el('span', 'w' + (needsCheck(w) ? ' unsure' : '') + (soft ? ' soft' : '') + (w.by ? ' fixed' : '') + (w.auto ? ' auto' : ''), w.w);
+      sp.title = w.by ? 'Changed by ' + cap(w.by) + (w.was ? ' (was "' + w.was + '")' : '') : (w.auto ? 'Corrected automatically from an earlier fix (was "' + w.was + '")' : (needsCheck(w) ? 'Mumble is not sure about this word.' : (soft ? 'Unclear, but it is just a filler word.' : '')));
+      sp.dataset.i = i;
       txt.appendChild(sp); txt.appendChild(document.createTextNode(' '));
     });
+    const ok = row.querySelector('.ok');
+    ok.hidden = !lineNeedsCheck(seg);
   }
-  function editWord(row, seg, i, sp) {
-    const input = el('input'); input.type = 'text'; input.value = seg.words[i].w; input.maxLength = 80;
-    sp.replaceWith(input); input.focus(); input.select();
+  function editLine(row, seg, wordIndex) {
+    if (row.querySelector('textarea')) return;
+    const txt = row.querySelector('.txt');
+    const box = el('textarea'); box.value = seg.words.map((w) => w.w).join(' '); box.maxLength = 2000; box.rows = 1; box.spellcheck = true;
+    txt.innerHTML = ''; txt.appendChild(box);
+    const fit = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px'; }; fit(); box.addEventListener('input', fit);
+    box.focus();
+    if (wordIndex != null) { let pos = 0; for (let k = 0; k < wordIndex; k++) pos += seg.words[k].w.length + 1; box.setSelectionRange(pos, pos + seg.words[wordIndex].w.length); }
     let done = false;
     const finish = async (save) => {
       if (done) return; done = true;
-      if (!save || input.value.trim() === seg.words[i].w) { fillWords(row, seg); return; }
-      const r = await api.editWord({ folder: S.folder, segId: seg.id, index: i, to: input.value });
+      const next = box.value.replace(/\s+/g, ' ').trim();
+      if (!save || next === seg.words.map((w) => w.w).join(' ')) { fillWords(row, seg); return; }
+      if (!next && !confirm('Delete this line from the transcript?')) { fillWords(row, seg); return; }
+      const r = await api.editLine({ folder: S.folder, segId: seg.id, text: next });
       if (!r.ok) { note(r.error); fillWords(row, seg); return; }
-      Object.assign(seg, r.seg); fillWords(row, seg); drawStats();
-      note(r.remembered ? 'Fixed, and Mumble will correct that word by itself next time.' : 'Fixed.');
+      if (r.removed) { row.remove(); delete S.rows[seg.id]; S.data.segments = S.data.segments.filter((x) => x.id !== seg.id); drawStats(); note('Line deleted.'); return; }
+      Object.assign(seg, r.seg); fillWords(row, seg);
+      (r.others || []).forEach((o) => { const mine = S.data.segments.find((x) => x.id === o.id); if (mine) { Object.assign(mine, o); fillWords(S.rows[o.id], mine); } });
+      drawStats();
+      const n = (r.others || []).length;
+      note(r.learned ? 'Saved. Mumble learned ' + r.learned + (r.learned === 1 ? ' fix' : ' fixes') + (n ? ' and applied it to ' + n + ' other ' + (n === 1 ? 'line' : 'lines') : '') + '. It will make the same fix by itself on future recordings.' : 'Saved.');
     };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
-    input.addEventListener('blur', () => finish(true));
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); } if (e.key === 'Escape') finish(false); });
+    box.addEventListener('blur', () => finish(true));
+  }
+  function playLine(seg) {
+    const p = S.player; if (!p) return;
+    S.stopAt = seg.end + 0.12; S.oursUntil = Date.now() + 1000;
+    p.currentTime = Math.max(0, seg.start - 0.12);
+    p.play();
+    const watch = () => { if (S.stopAt == null || S.player !== p) return; if (p.currentTime >= S.stopAt) { S.stopAt = null; p.pause(); return; } requestAnimationFrame(watch); };
+    requestAnimationFrame(watch);
   }
   function visible(seg) {
-    if (S.filter === 'unsure' && !seg.words.some((w) => w.p < 0.5)) return false;
+    if (S.filter === 'unsure' && !lineNeedsCheck(seg)) return false;
+    if (S.filter === 'reactions' && !isReaction(seg)) return false;
     if (S.filter === 'kept' && !S.kept[seg.id]) return false;
     if (S.filter === 'sounds' && seg.kind === 'speech') return false;
     if (['trevor', 'brandon', 'amanda'].includes(S.filter) && seg.speaker !== S.filter) return false;
@@ -192,7 +227,7 @@
     S.player = player;
     const st = el('div', 'mm-stats'); st.id = 'mmStats'; left.appendChild(st);
     const who = Object.keys(S.data.speakers).map((k) => cap(S.data.speakers[k]) + ' on track ' + (Number(k) + 1)).join(', ');
-    left.appendChild(el('div', 'mm-legend', who + '. ' + (S.data.device === 'cuda' ? 'Graphics card' : 'Processor') + ', ' + (S.data.model === 'small.en' ? 'Fast' : 'Best') + ' quality. Underlined words are ones Mumble was unsure of. Click any word to fix it; click a time to play from there.'));
+    left.appendChild(el('div', 'mm-legend', who + '. ' + (S.data.device === 'cuda' ? 'Graphics card' : 'Processor') + ', ' + (S.data.model === 'small.en' ? 'Fast' : 'Best') + ' quality. Underlined words are ones Mumble was unsure of. Click a line to edit it. Click a time to hear just that line; use the play button under the video to keep playing.'));
     const actions = el('div', 'mm-bar');
     const again = el('button', 'ghost', 'Transcribe again'); const srt = el('button', 'ghost', 'Export subtitles'); const txt = el('button', 'ghost', 'Export script');
     actions.appendChild(again); actions.appendChild(srt); actions.appendChild(txt); left.appendChild(actions);
@@ -205,7 +240,7 @@
     const filters = el('div', 'mm-filters');
     const search = el('input'); search.type = 'text'; search.placeholder = 'Search the transcript'; filters.appendChild(search);
     const speakers = [...new Set(S.data.segments.map((s) => s.speaker))];
-    const chips = [['all', 'All'], ['unsure', 'To check'], ['kept', 'Must-keep'], ['sounds', 'Sounds']].concat(speakers.map((s) => [s, cap(s)]));
+    const chips = [['all', 'All'], ['unsure', 'To check'], ['kept', 'Must-keep'], ['reactions', 'Reactions'], ['sounds', 'Sounds']].concat(speakers.map((s) => [s, cap(s)]));
     chips.forEach(([k, t]) => { const c = el('button', 'chip' + (k === 'all' ? ' on' : ''), t); c.addEventListener('click', () => { S.filter = k; filters.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); applyFilter(); }); filters.appendChild(c); });
     const shown = el('span', 'hint'); shown.id = 'mmShown'; shown.style.margin = '0 0 0 8px'; filters.appendChild(shown);
     search.addEventListener('input', () => { S.query = search.value.trim().toLowerCase(); applyFilter(); });
@@ -214,14 +249,20 @@
     const frag = document.createDocumentFragment();
     S.data.segments.forEach((seg) => {
       const row = el('div', 'mm-line ' + seg.kind + (S.kept[seg.id] ? ' kept' : ''));
-      const t = el('button', 't', clock(seg.start)); t.title = 'Play from here';
-      t.addEventListener('click', () => { if (S.player) { S.player.currentTime = Math.max(0, seg.start - 0.15); S.player.play(); } });
+      const t = el('button', 't', clock(seg.start)); t.title = 'Play just this line';
+      t.addEventListener('click', () => playLine(seg));
       row.appendChild(t);
       row.appendChild(el('span', 'spk ' + seg.speaker, cap(seg.speaker)));
-      row.appendChild(el('span', 'txt'));
+      const txt = el('span', 'txt'); txt.title = 'Click to edit this line';
+      txt.addEventListener('click', (ev) => { if (ev.target.tagName === 'TEXTAREA') return; const w = ev.target.closest('.w'); editLine(row, seg, w ? Number(w.dataset.i) : null); });
+      row.appendChild(txt);
+      const acts = el('span', 'acts');
+      const ok = el('button', 'ok', 'Looks right'); ok.title = 'This line is correct as written. Clears its underlines.';
+      ok.addEventListener('click', async () => { const x = await api.confirmLine({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error); return; } Object.assign(seg, x.seg); fillWords(row, seg); drawStats(); if (S.filter === 'unsure') applyFilter(); });
+      acts.appendChild(ok);
       const k = el('button', 'keep', S.kept[seg.id] ? 'Kept' : 'Keep'); k.title = 'Mark this line as must-keep. It goes in the cut no matter what.';
       k.addEventListener('click', async () => { const x = await api.toggleKeep({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error || 'Could not save.'); return; } if (x.kept) S.kept[seg.id] = x.by; else delete S.kept[seg.id]; row.classList.toggle('kept', x.kept); k.textContent = x.kept ? 'Kept' : 'Keep'; drawStats(); });
-      row.appendChild(k);
+      acts.appendChild(k); row.appendChild(acts);
       fillWords(row, seg); S.rows[seg.id] = row; frag.appendChild(row);
     });
     if (!S.data.segments.length) frag.appendChild(el('div', 'empty', 'Mumble did not find any speech on the tracks you tagged. Use "Transcribe again" to check who is on each track.'));
@@ -229,8 +270,12 @@
     drawStats();
     if (player) {
       const starts = S.data.segments.map((s) => s.start); let last = [];
+      const mine = () => Date.now() < (S.oursUntil || 0);
+      player.addEventListener('play', () => { if (!mine()) S.stopAt = null; });
+      player.addEventListener('seeking', () => { if (!mine()) S.stopAt = null; });
       player.addEventListener('timeupdate', () => {
-        const t = player.currentTime; let lo = 0, hi = starts.length;
+        const t = player.currentTime;
+        if (S.stopAt != null && t >= S.stopAt) { S.stopAt = null; player.pause(); } let lo = 0, hi = starts.length;
         while (lo < hi) { const m = (lo + hi) >> 1; if (starts[m] <= t) lo = m + 1; else hi = m; }
         const now = [];
         for (let i = Math.max(0, lo - 8); i < lo; i++) { const s = S.data.segments[i]; if (s.end >= t - 0.1) now.push(s.id); }

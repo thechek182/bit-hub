@@ -1,5 +1,13 @@
 # BiT Hub changelog
 
+## 0.5.1 - 2026-12-30
+- Mumble 0.3.0.
+- Edit a whole line: click the line, change anything (words, punctuation), press Enter. Word timings are kept. Clearing a line deletes it.
+- Mumble now learns inside the transcript: when a fix changes one word for another, the same unsure word is corrected on every other line straight away, and on future recordings.
+- "Looks right" on any line with underlined words: marks it as checked, clears the underlines, and the To check count goes down.
+- Clicking a time plays only that line and stops. The play button under the video still plays on.
+- Filler words such as "ugh" and "okay" no longer count as needing a check. Short lines made only of them are tagged as reactions, with their own filter.
+
 ## 0.5.0 - 2026-12-30
 - Tools now open in their own window. BiT Hub is the launcher; Mumble opens as its own program with its own title and icon, and no hub sidebar.
 - Mumble 0.2.0: full-window layout with a larger video and a wider script.

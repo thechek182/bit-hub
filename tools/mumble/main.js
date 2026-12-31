@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.2.0';
+const TOOL_VERSION = '0.3.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -212,13 +212,16 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const model = opts.quality === 'best' ? 'large-v3-turbo' : 'small.en';
     s.mumbleRoles = Object.assign({}, s.mumbleRoles, { [String(opts.trackCount)]: roles }); writeSettings(s);
     const corr = path.join(engineHome(), 'corrections.json');
-    writeJson(corr, (readJson(vocabFile()) || { corrections: [] }).corrections || []);
+    const learnt = readJson(vocabFile()) || {};
+    writeJson(corr, learnt.corrections || []);
+    const typed = String(opts.vocab || '').split(',').map((x) => x.trim()).filter(Boolean);
+    const primed = [...new Set(typed.concat((learnt.corrections || []).map((c) => c.right), (learnt.known || []).filter((k) => k.count >= 2).map((k) => k.as)))].slice(0, 60);
     const out = transcriptFile(opts.folder);
     if (fs.existsSync(out)) { try { fs.copyFileSync(out, out.replace(/\.json$/, '.previous.json')); } catch (err) { /* keep going */ } }
     busyKind = 'run'; cancelled = false;
     try {
       const args = ['transcribe', '--input', input, '--tracks', voices.map((i) => i + ':' + roles[i]).join(','), '--out', out,
-        '--model', model, '--vocab', String(opts.vocab || ''), '--corrections', corr, '--by', s.user];
+        '--model', model, '--vocab', primed.join(', '), '--corrections', corr, '--by', s.user];
       const r = await engine(args, (ev) => send(e, 'mumble:progress', ev), true);
       const done = r.events.find((x) => x.event === 'done');
       if (!r.ok || !done) return { ok: false, error: cancelled ? 'Stopped. Nothing was changed.' : (r.error || 'Mumble stopped before finishing.') };
@@ -244,29 +247,107 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
       isVideo: !['.wav', '.mp3', '.m4a', '.flac'].includes(path.extname(media).toLowerCase()) };
   });
 
-  ipcMain.handle('mumble:editWord', (e, { folder, segId, index, to }) => {
+  // ---- editing ----
+  const bare = (w) => String(w).toLowerCase().replace(/[^a-z0-9']/g, '');
+  const trimPunct = (w) => String(w).replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, '');
+  const loadVocab = () => { const v = readJson(vocabFile()) || {}; return { formatVersion: 1, corrections: v.corrections || [], known: v.known || [] }; };
+
+  // Fit an edited line back onto the original word timings.
+  function realign(seg, text, user) {
+    const old = seg.words; const tokens = String(text).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const a = old.map((w) => bare(w.w)); const b = tokens.map(bare);
+    const n = a.length, m = b.length;
+    const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = (a[i] && a[i] === b[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const out = []; const learned = [];
+    const block = (i0, i1, j0, j1) => {
+      if (j1 <= j0) return;
+      let t0, t1;
+      if (i1 > i0) { t0 = old[i0].start; t1 = old[i1 - 1].end; }
+      else { t0 = i0 > 0 ? old[i0 - 1].end : seg.start; t1 = i0 < n ? old[i0].start : seg.end; if (t1 < t0) t1 = t0; }
+      const step = (t1 - t0) / (j1 - j0);
+      for (let j = j0; j < j1; j++) {
+        const w = { w: tokens[j], start: +(t0 + step * (j - j0)).toFixed(2), end: +(t0 + step * (j - j0 + 1)).toFixed(2), p: 1, by: user };
+        if (i1 - i0 === 1 && j1 - j0 === 1) { w.was = old[i0].was || old[i0].w; if (a[i0] && b[j] && a[i0] !== b[j]) learned.push({ wrong: a[i0], right: trimPunct(tokens[j]) }); }
+        out.push(w);
+      }
+    };
+    let i = 0, j = 0, bi = 0, bj = 0;
+    while (i < n && j < m) {
+      if (a[i] && a[i] === b[j]) {
+        block(bi, i, bj, j);
+        const w = Object.assign({}, old[i], { w: tokens[j], p: 1 }); delete w.auto;
+        if (old[i].w !== tokens[j]) { w.by = user; if (!w.was) w.was = old[i].w; }
+        out.push(w); i++; j++; bi = i; bj = j;
+      } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+    }
+    block(bi, n, bj, m);
+    return { words: out, learned };
+  }
+  // Apply a learned fix to the same unsure word elsewhere in this transcript.
+  function spread(t, learned, skipId) {
+    const map = {}; learned.forEach((c) => { map[c.wrong] = c.right; });
+    const touched = [];
+    t.segments.forEach((seg) => {
+      if (seg.id === skipId) return; let hit = false;
+      seg.words.forEach((w) => {
+        if (w.by || w.p >= 0.5) return; const k = bare(w.w);
+        if (!map[k]) return;
+        const lead = /^[^A-Za-z0-9']*/.exec(w.w)[0]; const tail = /[^A-Za-z0-9']*$/.exec(w.w)[0];
+        w.was = w.w; w.w = lead + map[k] + tail; w.auto = true; w.p = 0.9; hit = true;
+      });
+      if (hit) { seg.text = seg.words.map((w) => w.w).join(' '); touched.push(seg); }
+    });
+    return touched;
+  }
+  function remember(learned, user) {
+    if (!learned.length) return;
+    const v = loadVocab();
+    learned.forEach((c) => {
+      const hit = v.corrections.find((x) => x.wrong === c.wrong);
+      if (hit) { hit.right = c.right; hit.count = (hit.count || 1) + 1; hit.by = user; }
+      else v.corrections.push({ wrong: c.wrong, right: c.right, by: user, at: new Date().toISOString(), count: 1 });
+    });
+    writeJson(vocabFile(), v);
+  }
+
+  ipcMain.handle('mumble:editLine', (e, { folder, segId, text }) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
     const file = transcriptFile(folder); const t = readJson(file); if (!t) return { ok: false, error: 'No transcript.' };
-    const seg = t.segments.find((x) => x.id === segId); if (!seg || !seg.words[index]) return { ok: false, error: 'That word is gone.' };
-    const word = seg.words[index]; const from = word.w; const next = String(to || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-    if (next === from) return { ok: true, seg };
-    if (!next) seg.words.splice(index, 1);
-    else { if (!word.was) word.was = from; word.w = next; word.p = 1; word.by = s.user; delete word.auto; }
-    seg.text = seg.words.map((w) => w.w).join(' ');
-    seg.edits = (seg.edits || []).concat([{ by: s.user, at: new Date().toISOString(), from, to: next }]);
-    writeJson(file, t);
-    // Remember single-word fixes so the same mistake is corrected automatically next time.
-    const bare = (w) => w.toLowerCase().replace(/[^a-z0-9']/g, '');
-    let remembered = false;
-    if (next && !/\s/.test(next) && bare(from) && bare(from) !== bare(next)) {
-      const v = readJson(vocabFile()) || { formatVersion: 1, corrections: [] };
-      const right = next.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, '');
-      const hit = v.corrections.find((c) => c.wrong === bare(from));
-      if (hit) { hit.right = right; hit.count = (hit.count || 1) + 1; hit.by = s.user; }
-      else v.corrections.push({ wrong: bare(from), right, by: s.user, at: new Date().toISOString(), count: 1 });
-      writeJson(vocabFile(), v); remembered = true;
+    const at = t.segments.findIndex((x) => x.id === segId); if (at < 0) return { ok: false, error: 'That line is gone.' };
+    const seg = t.segments[at]; const before = seg.text;
+    const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 2000);
+    if (!clean) {
+      t.segments.splice(at, 1);
+      t.removed = (t.removed || []).concat([{ id: segId, by: s.user, at: new Date().toISOString(), text: before, start: seg.start, end: seg.end }]);
+      writeJson(file, t);
+      return { ok: true, removed: true };
     }
-    return { ok: true, seg, remembered };
+    const r = realign(seg, clean, s.user);
+    seg.words = r.words; seg.text = clean; seg.checked = s.user;
+    if (clean !== before) seg.edits = (seg.edits || []).concat([{ by: s.user, at: new Date().toISOString(), from: before, to: clean }]);
+    const others = spread(t, r.learned, segId);
+    writeJson(file, t);
+    remember(r.learned, s.user);
+    return { ok: true, seg, others, learned: r.learned.length };
+  });
+
+  // "This line is right as it is."
+  ipcMain.handle('mumble:confirmLine', (e, { folder, segId }) => {
+    const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
+    const file = transcriptFile(folder); const t = readJson(file); if (!t) return { ok: false, error: 'No transcript.' };
+    const seg = t.segments.find((x) => x.id === segId); if (!seg) return { ok: false, error: 'That line is gone.' };
+    const v = loadVocab(); let changed = false;
+    seg.words.forEach((w) => {
+      if (w.p < 0.5) {
+        const k = bare(w.w);
+        if (k.length > 3 && !['okay', 'yeah', 'whoa', 'yeah'].includes(k)) { const hit = v.known.find((x) => x.word === k); if (hit) hit.count++; else v.known.push({ word: k, as: trimPunct(w.w), by: s.user, count: 1 }); changed = true; }
+        w.p = 1;
+      }
+    });
+    seg.checked = s.user;
+    writeJson(file, t); if (changed) writeJson(vocabFile(), v);
+    return { ok: true, seg };
   });
 
   ipcMain.handle('mumble:toggleKeep', (e, { folder, segId }) => {

@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.1.0"
+ENGINE_VERSION = "0.2.0"
 SR = 16000
 
 
@@ -157,6 +157,11 @@ NOISE = {"la", "da", "na", "ba", "doo", "do", "dun", "dum", "bum", "boom", "dint
          "ah", "uh", "woo", "whoo", "bah", "pa", "ta", "tsk", "sh", "shh", "brr", "ugh", "ow", "bop", "bap", "tss"}
 
 
+FILLER = {"ugh", "uh", "um", "umm", "uhh", "er", "erm", "oh", "ooh", "oof", "ah", "ahh", "aw", "aww", "eh", "ew", "eww", "hm", "hmm", "mm", "mhm", "huh",
+          "okay", "ok", "yeah", "yep", "yup", "yes", "no", "nope", "nah", "whoa", "woah", "wow", "hey", "yo", "geez", "jeez", "gosh", "damn", "dang",
+          "oops", "whoops", "ow", "ouch", "boom", "bam", "yikes", "welp", "well", "so", "like", "right", "alright", "what"}
+
+
 def bare(w):
     return re.sub(r"[^a-z']", "", w.lower())
 
@@ -168,6 +173,8 @@ def kind_of(words):
         return "sound"
     if all(t in LAUGH for t in toks):
         return "laugh"
+    if len(toks) <= 4 and all(t in FILLER for t in toks):
+        return "reaction"
     run = best = 1
     for i in range(1, len(toks)):
         run = run + 1 if toks[i] == toks[i - 1] else 1
