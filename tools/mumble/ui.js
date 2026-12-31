@@ -15,11 +15,12 @@
     const st = await api.status(); S.engine = st.engine;
     $('mmVersion').textContent = 'v' + st.version + (st.engine ? (st.engine.gpuCount > 0 ? ' - graphics card' : ' - processor') : '');
     S.projects = await api.projects();
-    const sel = $('mmProject'); const keep = S.folder; sel.innerHTML = '';
+    const sel = $('mmProject'); const keep = S.folder || st.lastProject; sel.innerHTML = '';
     if (!S.projects.length) { const o = el('option', null, 'No projects yet'); o.value = ''; sel.appendChild(o); }
     S.projects.forEach((p) => { const o = el('option', null, p.name + (p.hasTranscript ? '  (transcribed)' : '')); o.value = p.folder; sel.appendChild(o); });
     if (keep && S.projects.some((p) => p.folder === keep)) sel.value = keep;
     S.folder = sel.value || null;
+    if (S.folder && S.folder !== st.lastProject) api.remember(S.folder);
     if (!st.engineReady) return showSetup(st);
     if (st.busy === 'run') return;
     openProject();
@@ -371,6 +372,7 @@
 
   window.Mumble = {
     open: () => refresh(),
-    init: () => { $('mmProject').addEventListener('change', (e) => { S.folder = e.target.value || null; openProject(); }); checkForUpdate(); setInterval(checkForUpdate, 60000); window.addEventListener('focus', checkForUpdate); }
+    init: () => { $('mmProject').addEventListener('change', (e) => { S.folder = e.target.value || null; api.remember(S.folder); openProject(); });
+      const of = $('mmOpenFolder'); if (of) of.addEventListener('click', () => { if (S.folder) window.hub.openProject(S.folder); }); checkForUpdate(); setInterval(checkForUpdate, 60000); window.addEventListener('focus', checkForUpdate); }
   };
 })();

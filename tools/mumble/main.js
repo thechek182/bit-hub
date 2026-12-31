@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.6.0';
+const TOOL_VERSION = '0.6.1';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -73,7 +73,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
 
   ipcMain.handle('mumble:status', () => {
     const ready = readJson(readyFile());
-    return { version: TOOL_VERSION, engineReady: !!(ready && fs.existsSync(venvPython())), engine: ready, busy: busyKind, user: readSettings().user, roles: ROLES };
+    return { version: TOOL_VERSION, engineReady: !!(ready && fs.existsSync(venvPython())), engine: ready, busy: busyKind, user: readSettings().user, roles: ROLES, lastProject: readSettings().mumbleLastProject || null };
   });
 
   // ---- setup: Mumble gets everything it needs by itself ----
@@ -167,6 +167,8 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     } finally { busyKind = null; }
   });
   ipcMain.handle('mumble:openPythonSite', () => { shell.openExternal('https://www.python.org/downloads/'); return { ok: true }; });
+
+  ipcMain.handle('mumble:remember', (e, folder) => { const s = readSettings(); s.mumbleLastProject = folder ? path.basename(String(folder)) : null; writeSettings(s); return { ok: true }; });
 
   ipcMain.handle('mumble:projects', () => {
     const dir = readSettings().projectsDir; const out = [];

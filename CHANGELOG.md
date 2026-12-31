@@ -1,5 +1,9 @@
 # BiT Hub changelog
 
+## 0.5.5 - 2026-12-30
+- Mumble 0.6.1. It remembers the project you last worked on and opens it next time.
+- "Open folder" next to the project picker opens that project's folder, where the recording and transcript are kept.
+
 ## 0.5.4 - 2026-12-30
 - Mumble 0.6.0. "To check" was far too high. Measured on the Ultimate Drummer session and fixed.
 - Best quality is now the default on a PC with a graphics card. On that session Best left 136 words to check where Fast left 858.

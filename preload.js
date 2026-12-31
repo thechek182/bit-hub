@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('hub', {
     setup: () => ipcRenderer.invoke('mumble:setup'),
     openPythonSite: () => ipcRenderer.invoke('mumble:openPythonSite'),
     projects: () => ipcRenderer.invoke('mumble:projects'),
+    remember: (folder) => ipcRenderer.invoke('mumble:remember', folder),
     probe: (o) => ipcRenderer.invoke('mumble:probe', o),
     run: (o) => ipcRenderer.invoke('mumble:run', o),
     cancel: () => ipcRenderer.invoke('mumble:cancel'),
