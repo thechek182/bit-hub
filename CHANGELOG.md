@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.6.7 - 2026-12-30
+- Mumble 0.12.0: click an underlined word and Mumble asks about that word only: "Yes, it's right", "No, nothing was said" (removes just that word) or "It was a different word".
+- The line buttons are renamed so they cannot be mistaken for word buttons: "Whole line is right" and "Whole line is noise".
+- A short hint above the list says what the underlines mean and what to click.
+
 ## 0.6.6 - 2026-12-30
 - Share a project. Every project has a "Share" button that packs it into one file, with or without the recording. Send the file to the others. They click "Open shared project" (or drag the file onto BiT Hub) and the project appears, transcript and all.
 - If they already have a project with that name, BiT Hub asks: update theirs, or keep both.

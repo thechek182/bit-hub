@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('hub', {
     editLine: (o) => ipcRenderer.invoke('mumble:editLine', o),
     confirmLine: (o) => ipcRenderer.invoke('mumble:confirmLine', o),
     noiseLine: (o) => ipcRenderer.invoke('mumble:noiseLine', o),
+    wordAction: (o) => ipcRenderer.invoke('mumble:wordAction', o),
     wordCheck: (folder) => ipcRenderer.invoke('mumble:wordCheck', folder),
     wordAnswer: (o) => ipcRenderer.invoke('mumble:wordAnswer', o),
     sync: () => ipcRenderer.invoke('mumble:sync'),

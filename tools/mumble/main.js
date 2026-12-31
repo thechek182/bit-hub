@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.11.0';
+const TOOL_VERSION = '0.12.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -533,6 +533,28 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   });
 
   // "This line is right as it is."
+  // One underlined word: "it's right" or "not said". Leaves the rest of the line alone.
+  ipcMain.handle('mumble:wordAction', (e, { folder, segId, index, action }) => {
+    const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
+    const file = transcriptFile(folder); const t = readJson(file); if (!t) return { ok: false, error: 'No transcript.' };
+    const seg = t.segments.find((x) => x.id === segId); const w = seg && seg.words[index]; if (!w) return { ok: false, error: 'That word is gone.' };
+    const p = w.p0 != null ? w.p0 : w.p;
+    if (action === 'right') {
+      logEvent({ type: 'word-right', project: folder, speaker: seg.speaker, word: bare(w.w), from: w.w, to: w.w, p, quiet: !!w.quiet, line: seg.text.slice(0, 160), one: 1 });
+      if (w.p0 == null) w.p0 = w.p; w.ok = s.user; w.p = 1; delete w.quiet; delete w.phantom;
+    } else if (action === 'remove') {
+      logEvent({ type: 'word-not-said', project: folder, speaker: seg.speaker, word: bare(w.w), from: w.w, p, quiet: !!w.quiet, phantom: !!w.phantom, d: +(w.end - w.start).toFixed(2), at0: index === 0, line: seg.text.slice(0, 160) });
+      if (seg.words.length === 1) { seg.wasKind = seg.kind; seg.kind = 'sound'; seg.noiseBy = s.user; seg.checked = s.user; }
+      else {
+        seg.removed = (seg.removed || []).concat([{ w: w.w, index, by: s.user }]);
+        seg.words.splice(index, 1); seg.start = seg.words[0].start; seg.end = seg.words[seg.words.length - 1].end;
+        seg.text = seg.words.map((x) => x.w).join(' '); seg.edits = (seg.edits || 0) + 1;
+      }
+    } else return { ok: false, error: 'Unknown action.' };
+    fs.writeFileSync(file, JSON.stringify(t));
+    return { ok: true, seg };
+  });
+
   // "Just a noise": the speech model wrote words for a grunt, cough or game sound. The line stops being speech.
   ipcMain.handle('mumble:noiseLine', (e, { folder, segId, undo }) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };

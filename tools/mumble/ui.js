@@ -200,7 +200,7 @@
     const kind = seg.kind !== 'speech' ? seg.kind : (isReaction(seg) ? 'reaction' : null);
     row.classList.toggle('reaction', kind === 'reaction');
     row.classList.toggle('bleed', seg.kind === 'bleed'); row.classList.toggle('noise', !!seg.noiseBy);
-    const nb = row.querySelector('.noisebtn'); if (nb) { nb.hidden = !(seg.kind === 'speech' || seg.noiseBy); nb.textContent = seg.noiseBy ? 'Undo noise' : 'Just a noise'; }
+    const nb = row.querySelector('.noisebtn'); if (nb) { nb.hidden = !(seg.kind === 'speech' || seg.noiseBy); nb.textContent = seg.noiseBy ? 'Undo noise' : 'Whole line is noise'; }
     if (kind) txt.appendChild(el('span', 'tag2', kind === 'bleed' ? 'mic bleed' : kind));
     if (seg.overlap && seg.kind !== 'bleed') txt.appendChild(el('span', 'tag2', 'talking over'));
     seg.words.forEach((w, i) => {
@@ -212,6 +212,27 @@
     });
     const ok = row.querySelector('.ok');
     ok.hidden = !lineNeedsCheck(seg);
+  }
+  // Clicking an underlined word asks about that word only.
+  function closeWordMenu() { const m = document.querySelector('.mm-wordmenu'); if (m) m.remove(); }
+  document.addEventListener('click', (ev) => { if (!ev.target.closest('.mm-wordmenu') && !ev.target.closest('.w.unsure')) closeWordMenu(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeWordMenu(); });
+  function wordMenu(row, seg, span) {
+    closeWordMenu();
+    const i = Number(span.dataset.i); const word = seg.words[i]; if (!word) return;
+    const m = el('div', 'mm-wordmenu');
+    m.appendChild(el('div', 'q', 'Did ' + cap(seg.speaker) + ' say "' + word.w.replace(/[.,!?]+$/, '') + '" here?'));
+    const act = async (action) => {
+      closeWordMenu();
+      const x = await api.wordAction({ folder: S.folder, segId: seg.id, index: i, action });
+      if (!x.ok) { note(x.error); return; }
+      delete seg.wasKind; delete seg.noiseBy; Object.assign(seg, x.seg); fillWords(row, seg); drawStats(); saved(); if (S.filter === 'unsure') applyFilter();
+    };
+    [['Yes, it\'s right', () => act('right')], ['No, nothing was said', () => act('remove')], ['It was a different word', () => { closeWordMenu(); editLine(row, seg, i); }]].forEach(([label, fn]) => { const b = el('button', null, label); b.addEventListener('click', fn); m.appendChild(b); });
+    const hear = el('button', 'link', 'Hear it again'); hear.addEventListener('click', () => { const t = row.querySelector('.t'); if (t) t.click(); }); m.appendChild(hear);
+    document.body.appendChild(m);
+    const r = span.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left)) + 'px';
+    m.style.top = (r.bottom + 6 + m.offsetHeight > window.innerHeight ? r.top - m.offsetHeight - 6 : r.bottom + 6) + 'px';
   }
   function editLine(row, seg, wordIndex) {
     if (row.querySelector('textarea')) return;
@@ -425,7 +446,7 @@
   function applyFilter() {
     let shown = 0;
     S.data.segments.forEach((seg) => { const v = visible(seg); S.rows[seg.id].hidden = !v; if (v) shown++; });
-    $('mmShown').textContent = shown === S.data.segments.length ? '' : shown + ' of ' + S.data.segments.length + ' lines';
+    $('mmShown').textContent = (shown === S.data.segments.length ? '' : shown + ' of ' + S.data.segments.length + ' lines') + (S.filter === 'unsure' && shown ? '  -  Mumble is only unsure of the underlined words. Click one to answer for just that word.' : '');
   }
   function showTranscript(r, afterWordCheck) {
     Object.keys(S.voices || {}).forEach((k) => S.voices[k].pause());
@@ -472,13 +493,13 @@
       row.appendChild(t);
       row.appendChild(el('span', 'spk ' + seg.speaker, cap(seg.speaker)));
       const txt = el('span', 'txt'); txt.title = 'Click to edit this line';
-      txt.addEventListener('click', (ev) => { if (ev.target.tagName === 'TEXTAREA') return; const w = ev.target.closest('.w'); editLine(row, seg, w ? Number(w.dataset.i) : null); });
+      txt.addEventListener('click', (ev) => { if (ev.target.tagName === 'TEXTAREA') return; const w = ev.target.closest('.w'); if (w && w.classList.contains('unsure')) return wordMenu(row, seg, w); editLine(row, seg, w ? Number(w.dataset.i) : null); });
       row.appendChild(txt);
       const acts = el('span', 'acts');
-      const ok = el('button', 'ok', 'Looks right'); ok.title = 'This line is correct as written. Clears its underlines.';
+      const ok = el('button', 'ok', 'Whole line is right'); ok.title = 'Every word in this line is correct as written. Clears its underlines.';
       ok.addEventListener('click', async () => { const x = await api.confirmLine({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error); return; } Object.assign(seg, x.seg); fillWords(row, seg); drawStats(); saved(); if (S.filter === 'unsure') applyFilter(); });
       acts.appendChild(ok);
-      const nz = el('button', 'noisebtn', 'Just a noise'); nz.title = 'Nobody said these words. It was a grunt, a cough or a game sound.';
+      const nz = el('button', 'noisebtn', 'Whole line is noise'); nz.title = 'Nobody said ANY of these words. The whole line was a grunt, a cough or a game sound. For one wrong word, click the underlined word instead.';
       nz.addEventListener('click', async () => { const x = await api.noiseLine({ folder: S.folder, segId: seg.id, undo: !!seg.noiseBy }); if (!x.ok) { note(x.error); return; } delete seg.wasKind; delete seg.noiseBy; Object.assign(seg, x.seg); fillWords(row, seg); drawStats(); saved(); if (S.filter === 'unsure') applyFilter(); });
       acts.appendChild(nz);
       const k = el('button', 'keep', S.kept[seg.id] ? 'Kept' : 'Keep'); k.title = 'Mark this line as must-keep. It goes in the cut no matter what.';

@@ -92,3 +92,10 @@
 .mm-add.drop { border-color: var(--phos); background: rgba(120,255,160,.06); }
 
 .mm-line.noise .txt { opacity: .5; text-decoration: line-through; text-decoration-color: rgba(139,149,143,.5); }
+
+.mm-line .txt .w.unsure { cursor: pointer; }
+.mm-wordmenu { position: fixed; z-index: 50; background: #121613; border: 1px solid var(--phos-dim); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 230px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+.mm-wordmenu .q { font-weight: 600; margin-bottom: 2px; }
+.mm-wordmenu button { text-align: left; padding: 8px 12px; }
+.mm-wordmenu button.link { padding: 2px 0; }
+.mm-checkhint { color: var(--mute); font-size: 13px; margin: 0 0 10px; }
