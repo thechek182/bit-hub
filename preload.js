@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('hub', {
     load: (folder) => ipcRenderer.invoke('storyboard:load', folder),
     draft: (folder) => ipcRenderer.invoke('storyboard:draft', folder),
     save: (o) => ipcRenderer.invoke('storyboard:save', o),
+    fit: (folder) => ipcRenderer.invoke('storyboard:fit', folder),
     send: (folder) => ipcRenderer.invoke('storyboard:send', folder)
   },
   marker: {

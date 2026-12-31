@@ -1,6 +1,6 @@
 # BiT Hub AI Handbook
 
-Version 5, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
+Version 6, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
 
 ## What this is
 
@@ -141,15 +141,22 @@ When the person asks you to lay out or rework the video ("make it shorter", "ope
 ```json
 { "formatVersion": 2, "layer": "storyboard", "addedBy": "story board", "draftedBy": "claude",
   "summary": "Two sentences: what this video is and how it is laid out.",
+  "goal": 540,
+  "notes": [ { "text": "A note about the whole episode", "by": "claude" } ],
+  "ideas": [ { "id": "c-1", "kind": "Meme", "section": "s6", "text": "The actual idea, specific enough to act on.", "by": "claude", "status": "open" } ],
   "sections": [ { "id": "s1", "title": "Building the Baroness", "purpose": "Why this part is in the video and what the viewer gets from it.",
-                  "from": 60, "to": 508, "target": 90, "notes": ["Anything the person should know or fix"], "bridge": null,
-                  "removed": [], "extra": [ { "start": 508.0, "end": 520.5, "text": "the lines", "why": ["Sets up the next joke"] } ] } ] }
+                  "from": 60, "to": 508, "target": 90, "notes": [ { "text": "Anything the person should know or fix", "by": "claude" } ], "bridge": null,
+                  "removed": [], "must": [], "added": [], "fitOut": [],
+                  "extra": [ { "start": 508.0, "end": 520.5, "text": "the lines", "why": ["Sets up the next joke"] } ] } ] }
 ```
 
-- `from` and `to` are the stretch of the **recording** this section draws on, in seconds. Sections are listed in the order they play, which need not be recording order.
-- `target` is roughly how many seconds of finished video this section deserves. Give every section one; they should add up to a sensible video length.
-- You do not list the kept marks. The tool fills each section with the kept marks inside `from`..`to`. Put a mark's id in `removed` to leave it out.
+- `goal` is the length of the finished episode in seconds. The person sets it. Section `target`s should add up to about that.
+- `from` and `to` are the stretch of the **recording** this section draws on, in seconds. Sections are listed in the order they play, which need not be recording order. A section with `from` and `to` both `null` is **not from the recording**: an intro, a meme, an outside clip, a card. It is something to make or bring in. Assembler leaves those out for now.
+- **Which moments are in the video.** You do not list clips. For each section the tool takes Marker's moments inside `from`..`to`: kept ones are in; `added` holds ids of undecided moments that are in as well; `fitOut` holds ids of kept moments left out to fit the length; `must` (always in) and `removed` (never in) are the **person's** word and beat everything. A moment plays once: the first section that uses it has it.
+- **"Fit to the goal"** is the tool's own picking: it rewrites `added` and `fitOut` for every section by a simple score. When you pick by judgement instead, write `added` and `fitOut` yourself. Never change `must` or `removed`.
 - `extra` is for clips that are not marks but the story needs: a setup, a reaction, an establishing shot.
+- **`ideas` are how you suggest things.** `kind` is one of: Intro, Meme, Sound bite, Outside clip, Voiceover, Bridge, Running gag, Gap, Idea. `section` is the section id it belongs to, or `null` for the whole episode. Always write them with `"status": "open"`; the person answers each one ("Use it" makes it `yes`, "No" makes it `no`). Never change the status or the text of an idea a person has answered, and never bring back one they said no to. Ideas whose id starts with `auto-` belong to the tool.
+- A good idea is specific and comes from the footage: quote the line, give the time, say what would go there. "Add a meme" is useless. "At 54:54 Trevor says to put a glass-shatter sound on every Stone Cold sighting: there are 6 in the picked clips" is an idea.
 
 Rules for a good board:
 
@@ -157,7 +164,7 @@ Rules for a good board:
 2. **It has to flow.** A viewer who never saw the recording must be able to follow it. If a moment depends on something earlier, add that as an `extra`.
 3. **Use context.** Read the scene log, the threads and the transcript. A reaction without what caused it is a random clip.
 4. **Order is yours to choose.** A strong moment can open the video. Moments from one thread can be grouped by giving them their own section.
-5. **Name the gaps.** Where the viewer needs help, set `bridge` on the section that follows, with the actual suggested line of voiceover or title card.
+5. **Name the gaps and the chances.** Where the viewer needs help, add a `Bridge` or `Voiceover` idea on the section that follows, with the actual suggested line. Where an intro, a meme, a sound bite or an outside clip would land, add that idea too.
 6. **Respect the person's notes** on marks, and their must-keeps.
 7. **Start and end extras on whole lines** from the transcript.
 8. Copy the old board to `storyboard.previous.json` before you overwrite. Write the `summary`. Tell the person in plain words what you changed and why.

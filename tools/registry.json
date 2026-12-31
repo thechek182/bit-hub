@@ -44,9 +44,9 @@
       "id": "storyboard",
       "name": "Story Board",
       "stage": "Shape the video",
-      "job": "Lays out the whole recording first: sections in order, each with a purpose. Moments are picked to fit it.",
+      "job": "Decides what the episode is: the sections, the length, the notes and ideas, and a first pick of moments that fits.",
       "status": "ready",
-      "version": "0.2.0"
+      "version": "0.3.0"
     },
     {
       "id": "marker",

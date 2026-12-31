@@ -1,5 +1,12 @@
 # BiT Hub changelog
 
+## 0.19.0 - 2026-12-31
+- Story Board 0.3.0 does the picking. Set the length you want for the episode and press "Fit to the goal": it shares the length out over the sections and picks the strongest moments for each one, from everything Marker found. Your keeps go first. Anything left out is listed under its section and can be put back with one click; anything you put in or take out stays that way.
+- Story Board holds the notes and ideas that shape the episode. Notes for the whole episode and for each section. Ideas (intro, meme, sound bite, outside clip, voiceover, bridge, running gag) from the tool, from Claude, or typed in by you, each with "Use it" or "No".
+- Add your own sections anywhere, including ones that are not from the recording (an intro, a meme, an outside clip). Each section's purpose, stretch of the recording and length can be changed on the board.
+- A moment can only play once, even if two sections cover the same stretch of the recording.
+- AI Handbook version 6: how Claude writes ideas and picks moments on the board.
+
 ## 0.18.0 - 2026-12-31
 - Story Board 0.2.0 now comes first. It lays out the whole recording in sections, each with a purpose and a rough target length, before anything is picked. Kept moments from Marker then show up in the section they belong to, and empty sections say so. It sits before Marker in the hub.
 - Marker 0.3.0, from Trevor's first 23 decisions (8 "needs its setup", every trim made a moment longer, several "cut this down"): a moment is now a whole exchange, from the pause before it to the pause after it, with a run-up of several seconds before a shout or a laugh (what caused it is often on screen, not said). No moment is shorter than 8 seconds, and long runs of laughter are split into parts. Moments you already decided, trimmed or noted are never replaced when Marker runs again.
