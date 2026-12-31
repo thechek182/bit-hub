@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld('hub', {
   setUser: (u) => ipcRenderer.invoke('hub:setUser', u),
   checkUpdate: (fresh) => ipcRenderer.invoke('hub:checkUpdate', !!fresh),
   restart: () => ipcRenderer.invoke('hub:restart'),
+  currentProject: () => ipcRenderer.invoke('project:current'),
+  setCurrentProject: (folder) => ipcRenderer.invoke('project:setCurrent', folder),
+  onProjectChanged: (fn) => ipcRenderer.on('project:changed', (e, f) => fn(f)),
   handbook: () => ipcRenderer.invoke('handbook:get'),
   openHandbook: () => ipcRenderer.invoke('handbook:open'),
   published: () => ipcRenderer.invoke('hub:published'),
@@ -100,4 +103,13 @@ contextBridge.exposeInMainWorld('hub', {
   openTool: (id) => ipcRenderer.invoke('tools:open', id),
   listTools: () => ipcRenderer.invoke('tools:list'),
   changelog: () => ipcRenderer.invoke('changelog:get')
+});
+
+// When the current project changes anywhere, every open tool window follows, unless it is in the middle of a job.
+ipcRenderer.on('project:changed', (e, folder) => {
+  const sel = document.querySelector('.tw-pick select'); if (!sel || !folder || sel.value === folder) return;
+  const busy = [...document.querySelectorAll('.mm-progress')].some((b) => !b.hidden && b.offsetParent !== null);
+  if (busy || document.querySelector('textarea')) return;
+  if (![...sel.options].some((o) => o.value === folder)) return;
+  sel.value = folder; sel.dispatchEvent(new Event('change'));
 });

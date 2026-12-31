@@ -18,8 +18,8 @@ exports.register = function ({ app, ipcMain, readSettings, writeSettings, readJs
   const settingsFile = () => path.join(__dirname, 'settings.json');
   let running = null;
 
-  ipcMain.handle('listener:status', () => ({ version: TOOL_VERSION, engineReady: engineReady(), busy: !!running, user: readSettings().user || null, lastProject: readSettings().listenerLastProject || null }));
-  ipcMain.handle('listener:remember', (e, folder) => { const s = readSettings(); s.listenerLastProject = folder ? path.basename(String(folder)) : null; writeSettings(s); return { ok: true }; });
+  ipcMain.handle('listener:status', () => ({ version: TOOL_VERSION, engineReady: engineReady(), busy: !!running, user: readSettings().user || null, lastProject: readSettings().currentProject || readSettings().listenerLastProject || null }));
+  ipcMain.handle('listener:remember', (e, folder) => { const s = readSettings(); s.listenerLastProject = folder ? path.basename(String(folder)) : null; s.currentProject = s.listenerLastProject || s.currentProject || null; writeSettings(s); require('electron').BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('project:changed', s.currentProject); }); return { ok: true }; });
 
   ipcMain.handle('listener:projects', () => {
     const dir = readSettings().projectsDir; const out = []; let names = [];

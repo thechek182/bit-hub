@@ -254,13 +254,13 @@
     const i = Number(span.dataset.i); const word = seg.words[i]; if (!word) return;
     const m = el('div', 'mm-wordmenu');
     m.appendChild(el('div', 'q', 'Did ' + cap(seg.speaker) + ' say "' + word.w.replace(/[.,!?]+$/, '') + '" here?'));
-    const act = async (action) => {
+    const act = async (action, span) => {
       closeWordMenu();
-      const x = await api.wordAction({ folder: S.folder, segId: seg.id, index: i, action });
+      const x = await api.wordAction({ folder: S.folder, segId: seg.id, index: i, action, span });
       if (!x.ok) { note(x.error); return; }
       delete seg.wasKind; delete seg.noiseBy; Object.assign(seg, x.seg); fillWords(row, seg); drawStats(); saved(); if (S.filter === 'unsure') applyFilter();
     };
-    [['Yes, it\'s right', () => act('right')], ['No, nothing was said', () => act('remove')], ['It was a different word', () => { closeWordMenu(); editLine(row, seg, i); }]].forEach(([label, fn]) => { const b = el('button', null, label); b.addEventListener('click', fn); m.appendChild(b); });
+    [['Yes, it\'s right', () => act('right')], ['No, nothing was said', () => act('remove')], ['It was a different word', () => { closeWordMenu(); editLine(row, seg, i); }]].concat(i > 0 ? [['Nothing was said from the start of the line to here', () => act('remove', 'before')]] : []).concat(i < seg.words.length - 1 ? [['Nothing was said from here to the end of the line', () => act('remove', 'after')]] : []).forEach(([label, fn]) => { const b = el('button', null, label); b.addEventListener('click', fn); m.appendChild(b); });
     const hear = el('button', 'link', 'Hear it again'); hear.addEventListener('click', () => { const t = row.querySelector('.t'); if (t) t.click(); }); m.appendChild(hear);
     document.body.appendChild(m);
     const r = span.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.left)) + 'px';

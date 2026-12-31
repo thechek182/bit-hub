@@ -26,6 +26,7 @@
 
   async function loadProjects() {
     const list = await window.hub.listProjects();
+    const current = await window.hub.currentProject();
     const box = $('projectList');
     box.innerHTML = '';
     if (!list.length) { box.appendChild(el('div', 'empty', 'No projects yet. Name a video above to start one.')); return; }
@@ -35,7 +36,10 @@
     table.appendChild(head);
     list.forEach(p => {
       const tr = el('tr'); tr.dataset.folder = p.folder;
-      tr.appendChild(el('td', 'name', p.name));
+      if (p.folder === current) tr.classList.add('current');
+      const nm = el('td', 'name'); const pick = el('button', 'pickproj', p.name); pick.title = p.folder === current ? 'This is the project every tool is working on.' : 'Work on this project. Every tool switches to it.';
+      pick.addEventListener('click', async () => { await window.hub.setCurrentProject(p.folder); });
+      nm.appendChild(pick); if (p.folder === current) nm.appendChild(el('span', 'curtag', 'working on this')); tr.appendChild(nm);
       const rec = el('td', 'rec');
       if (p.recordings.length) { rec.textContent = p.recordings[0] + (p.recordings.length > 1 ? ' +' + (p.recordings.length - 1) + ' more' : ''); rec.title = p.recordings.join('\n'); }
       else { const add = el('button', null, 'Add recording'); add.addEventListener('click', () => addRecording(p.folder, null, rec)); rec.appendChild(add); rec.appendChild(el('div', 'drophint', 'or drag the file onto this row')); }
@@ -80,11 +84,12 @@
   window.hub.onCopyProgress((p) => { const t = copyVerb + '... ' + Math.floor(100 * p.done / Math.max(1, p.size)) + '%'; if (copyCell) copyCell.textContent = t; else if (copyVerb === 'Opening') $('newMsg').textContent = t; });
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && /\.bithub$/i.test(f.name)) openShared(f); });
+  window.hub.onProjectChanged(() => loadProjects());
   $('newProject').addEventListener('submit', async (e) => {
     e.preventDefault();
     const r = await window.hub.createProject($('newName').value);
     $('newMsg').textContent = r.ok ? '' : r.error;
-    if (r.ok) { $('newName').value = ''; loadProjects(); $('newMsg').textContent = 'Project made. Now add its recording below.'; }
+    if (r.ok) { $('newName').value = ''; await window.hub.setCurrentProject(r.folder); loadProjects(); $('newMsg').textContent = 'Project made. Now add its recording below.'; }
   });
 
   async function loadTools() {

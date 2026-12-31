@@ -138,3 +138,8 @@ tr.drop td { background: rgba(120,255,160,.08); }
 .util-row { display: flex; gap: 10px; align-items: center; margin: 16px 0; }
 .util-card pre { white-space: pre-wrap; font: 12px/1.5 var(--mono); color: var(--mute); background: #070908; border: 1px solid var(--line); border-radius: 6px; padding: 14px; max-height: 420px; overflow: auto; }
 .util-card summary { cursor: pointer; color: var(--phos); }
+
+.pickproj { all: unset; cursor: pointer; font-weight: 600; } .pickproj:hover { color: var(--phos); text-decoration: underline; }
+tr.current td { background: rgba(61,255,98,.06); } tr.current .pickproj { color: var(--phos); }
+.curtag { display: block; font: 600 10px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--phos-dim); margin-top: 3px; }
+.projhint { color: var(--mute); font-size: 13px; margin: -8px 0 12px; }

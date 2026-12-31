@@ -408,6 +408,15 @@ ipcMain.handle('projects:openShared', async (e, given) => {
     return { ok: false, error: 'The shared project could not be opened: ' + String(err && err.message ? err.message : err).split('\n')[0] };
   } finally { packing = false; if (fd != null) try { fs.closeSync(fd); } catch (x) { /* already closed */ } }
 });
+// One current project for the whole hub. Picking it anywhere (the Projects screen or any tool) moves every open tool to it.
+ipcMain.handle('project:current', () => readSettings().currentProject || null);
+ipcMain.handle('project:setCurrent', (e, folder) => {
+  const s = readSettings(); const f = folder ? path.basename(String(folder)) : null;
+  if (f && !fs.existsSync(path.join(s.projectsDir, f, 'project.json'))) return { ok: false };
+  s.currentProject = f; writeSettings(s);
+  BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('project:changed', f); });
+  return { ok: true };
+});
 ipcMain.handle('tools:list', () => readJson(path.join(__dirname, 'tools', 'registry.json')) || { stages: [], tools: [] });
 // Each tool opens in its own window.
 const toolWindows = {};

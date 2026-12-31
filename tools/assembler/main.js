@@ -28,8 +28,8 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   };
   let running = null;
 
-  ipcMain.handle('assembler:status', () => ({ version: TOOL_VERSION, engineReady: engineReady(), busy: !!running, user: readSettings().user || null, lastProject: readSettings().assemblerLastProject || null }));
-  ipcMain.handle('assembler:remember', (e, folder) => { const s = readSettings(); s.assemblerLastProject = folder ? path.basename(String(folder)) : null; writeSettings(s); return { ok: true }; });
+  ipcMain.handle('assembler:status', () => ({ version: TOOL_VERSION, engineReady: engineReady(), busy: !!running, user: readSettings().user || null, lastProject: readSettings().currentProject || readSettings().assemblerLastProject || null }));
+  ipcMain.handle('assembler:remember', (e, folder) => { const s = readSettings(); s.assemblerLastProject = folder ? path.basename(String(folder)) : null; s.currentProject = s.assemblerLastProject || s.currentProject || null; writeSettings(s); require('electron').BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('project:changed', s.currentProject); }); return { ok: true }; });
   ipcMain.handle('assembler:projects', () => {
     const dir = readSettings().projectsDir; const out = []; let names = [];
     try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { return out; }

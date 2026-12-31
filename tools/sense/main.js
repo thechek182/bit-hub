@@ -9,8 +9,8 @@ const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v'];
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
   const dirOf = (folder) => path.join(readSettings().projectsDir, path.basename(String(folder)));
   const when = (f) => { try { return fs.statSync(f).mtimeMs; } catch (e) { return 0; } };
-  ipcMain.handle('sense:status', () => ({ version: TOOL_VERSION, user: readSettings().user || null, lastProject: readSettings().senseLastProject || null }));
-  ipcMain.handle('sense:remember', (e, folder) => { const s = readSettings(); s.senseLastProject = folder ? path.basename(String(folder)) : null; writeSettings(s); return { ok: true }; });
+  ipcMain.handle('sense:status', () => ({ version: TOOL_VERSION, user: readSettings().user || null, lastProject: readSettings().currentProject || readSettings().senseLastProject || null }));
+  ipcMain.handle('sense:remember', (e, folder) => { const s = readSettings(); s.senseLastProject = folder ? path.basename(String(folder)) : null; s.currentProject = s.senseLastProject || s.currentProject || null; writeSettings(s); require('electron').BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('project:changed', s.currentProject); }); return { ok: true }; });
   ipcMain.handle('sense:projects', () => {
     const dir = readSettings().projectsDir; const out = []; let names = [];
     try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { return out; }

@@ -21,8 +21,8 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   const recordingOf = (folder) => { let r = []; try { r = fs.readdirSync(path.join(projectDir(folder), 'source')).filter((f) => MEDIA.includes(path.extname(f).toLowerCase())); } catch (e) { r = []; } const t = readJson(transcriptFile(folder)); const want = t && t.source ? path.basename(String(t.source)) : null; return r.includes(want) ? want : (r[0] || null); };
   let running = null;
 
-  ipcMain.handle('watcher:status', () => ({ version: TOOL_VERSION, engineReady: engineReady(), busy: !!running, user: readSettings().user || null, lastProject: readSettings().watcherLastProject || null }));
-  ipcMain.handle('watcher:remember', (e, folder) => { const s = readSettings(); s.watcherLastProject = folder ? path.basename(String(folder)) : null; writeSettings(s); return { ok: true }; });
+  ipcMain.handle('watcher:status', () => ({ version: TOOL_VERSION, engineReady: engineReady(), busy: !!running, user: readSettings().user || null, lastProject: readSettings().currentProject || readSettings().watcherLastProject || null }));
+  ipcMain.handle('watcher:remember', (e, folder) => { const s = readSettings(); s.watcherLastProject = folder ? path.basename(String(folder)) : null; s.currentProject = s.watcherLastProject || s.currentProject || null; writeSettings(s); require('electron').BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('project:changed', s.currentProject); }); return { ok: true }; });
 
   ipcMain.handle('watcher:projects', () => {
     const dir = readSettings().projectsDir; const out = []; let names = [];

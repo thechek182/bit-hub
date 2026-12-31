@@ -12,8 +12,8 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
   const writeJson = (file, data) => { const t = file + '.part'; fs.writeFileSync(t, JSON.stringify(data, null, 1)); fs.renameSync(t, file); };
   const recordings = (folder) => { try { return fs.readdirSync(path.join(projectDir(folder), 'source')).filter((f) => MEDIA.includes(path.extname(f).toLowerCase())); } catch (e) { return []; } };
 
-  ipcMain.handle('cutter:status', () => ({ version: TOOL_VERSION, user: readSettings().user || null, lastProject: readSettings().cutterLastProject || null }));
-  ipcMain.handle('cutter:remember', (e, folder) => { const s = readSettings(); s.cutterLastProject = folder ? path.basename(String(folder)) : null; writeSettings(s); return { ok: true }; });
+  ipcMain.handle('cutter:status', () => ({ version: TOOL_VERSION, user: readSettings().user || null, lastProject: readSettings().currentProject || readSettings().cutterLastProject || null }));
+  ipcMain.handle('cutter:remember', (e, folder) => { const s = readSettings(); s.cutterLastProject = folder ? path.basename(String(folder)) : null; s.currentProject = s.cutterLastProject || s.currentProject || null; writeSettings(s); require('electron').BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('project:changed', s.currentProject); }); return { ok: true }; });
   ipcMain.handle('cutter:projects', () => {
     const dir = readSettings().projectsDir; const out = []; let names = [];
     try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { return out; }

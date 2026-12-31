@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.11.0"
+ENGINE_VERSION = "0.12.0"
 SR = 16000
 
 
@@ -357,7 +357,7 @@ def tighten(words, db, gate, t0, hop=320):
     return quiet
 
 
-def mark_bleed(tracks, louder_by=8.0, hop=320):
+def mark_bleed(tracks, louder_by=8.0, hop=320, phrase_words=3, phrase_by=6.0):
     """Find words that are really the other person, picked up faintly by this person's mic.
 
     tracks: list of dicts with "words", "db" (loudness every 20 ms) and "t0".
@@ -395,6 +395,37 @@ def mark_bleed(tracks, louder_by=8.0, hop=320):
                 if w.get("bleed"):
                     total += 1
                     break
+    # Second pass: whole phrases. The same three or more words, in order, on two mics within two seconds is one person heard twice.
+    # The quieter copy is the leak. This catches leaks the word-by-word pass misses because word times are a little off.
+    import bisect as _b
+    for ti, tr in enumerate(tracks):
+        for oi, o in enumerate(tracks):
+            if oi == ti:
+                continue
+            mine = [w for w in tr["words"] if bare(w["w"])]
+            theirs = [w for w in o["words"] if bare(w["w"])]
+            starts = [w["start"] for w in theirs]
+            i = 0
+            while i < len(mine):
+                best, bj = 0, -1
+                j = _b.bisect_left(starts, mine[i]["start"] - 2.0)
+                while j < len(theirs) and theirs[j]["start"] < mine[i]["start"] + 2.0:
+                    k = 0
+                    while i + k < len(mine) and j + k < len(theirs) and bare(mine[i + k]["w"]) == bare(theirs[j + k]["w"]) and abs(mine[i + k]["start"] - theirs[j + k]["start"]) < 2.5:
+                        k += 1
+                    if k > best:
+                        best, bj = k, j
+                    j += 1
+                if best >= phrase_words:
+                    lo = min(mine[i]["start"], theirs[bj]["start"]); hi = max(mine[i + best - 1]["end"], theirs[bj + best - 1]["end"])
+                    if level(o, lo, hi) - level(tr, lo, hi) >= phrase_by:
+                        for k in range(best):
+                            if not mine[i + k].get("bleed"):
+                                mine[i + k]["bleed"] = True
+                                total += 1
+                    i += best
+                else:
+                    i += 1
     return total
 
 
@@ -503,9 +534,10 @@ def cmd_transcribe(a):
         say("trackDone", track=idx, who=who, words=len(words), autoFixed=fixed, quiet=quiet, clips=len(clips))
 
     bleed_cfg = memory.get("bleed", {})
-    bled = mark_bleed(done_tracks, float(bleed_cfg.get("otherMicLouderByDb", 8.0)))
+    bled = mark_bleed(done_tracks, float(bleed_cfg.get("otherMicLouderByDb", 8.0)), phrase_words=int(bleed_cfg.get("phraseMinWords", 3)), phrase_by=float(bleed_cfg.get("phraseLouderByDb", 6.0)))
     share = float(bleed_cfg.get("lineShare", 0.6))
     faint_by = float(bleed_cfg.get("lineFaintByDb", 10.0))
+    auto_by = float(bleed_cfg.get("lineAutoByDb", 25.0))
     for tr in done_tracks:
         for ws in split_lines(tr["words"]):
             flag_phantoms(ws)
@@ -516,19 +548,31 @@ def cmd_transcribe(a):
                 kind = "sound"   # nobody talks at 12 words a second: the model made up words for a short noise
             elif any(re.search(r"[^\x00-\x7f]", w["w"]) and not re.search(r"[\u2018\u2019\u201c\u201d\u2014\u2013\u2026]", w["w"]) for w in ws):
                 kind = "sound"   # the model drifted into another alphabet: it is noise, not speech
+            other_by = None
             if kind == "speech":
                 # The other mic is far louder for this whole line while that person is talking: probably their voice leaking in.
                 own = track_level(tr, ws[0]["start"], ws[-1]["end"])
                 for o in done_tracks:
-                    if o is tr or track_level(o, ws[0]["start"], ws[-1]["end"]) - own < faint_by:
+                    louder = track_level(o, ws[0]["start"], ws[-1]["end"]) - own
+                    if o is tr or louder < faint_by:
                         continue
                     if any(x["start"] < ws[-1]["end"] and x["end"] > ws[0]["start"] for x in o["words"]):
-                        for w in ws:
-                            if not w.get("bleed"):
-                                w["faint"] = True
+                        other_by = round(louder, 1)
+                        if louder >= auto_by:
+                            # Far louder on the other mic: on Ultimate Drummer every such line was a leak. Mark it without asking.
+                            kind = "bleed"
+                            for w in ws:
+                                w["bleed"] = True
+                        else:
+                            # Somewhat louder: usually real quiet talking under the other person. Ask, do not decide.
+                            for w in ws:
+                                if not w.get("bleed"):
+                                    w["faint"] = True
                         break
             lines.append({"speaker": tr["who"], "track": tr["idx"], "start": ws[0]["start"], "end": ws[-1]["end"],
                           "kind": kind, "text": " ".join(w["w"] for w in ws), "words": ws})
+            if other_by is not None:
+                lines[-1]["otherMicLouderBy"] = other_by
     if bled:
         say("note", text="Found %d words that were the other person's voice leaking into a mic. They are marked as mic bleed." % bled)
 

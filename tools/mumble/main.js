@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.15.0';
+const TOOL_VERSION = '0.16.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -91,7 +91,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
 
   ipcMain.handle('mumble:status', () => {
     const ready = readJson(readyFile());
-    return { version: TOOL_VERSION, engineReady: !!(ready && fs.existsSync(venvPython())), engine: ready, busy: busyKind, user: readSettings().user, roles: ROLES, lastProject: readSettings().mumbleLastProject || null,
+    return { version: TOOL_VERSION, engineReady: !!(ready && fs.existsSync(venvPython())), engine: ready, busy: busyKind, user: readSettings().user, roles: ROLES, lastProject: readSettings().currentProject || readSettings().mumbleLastProject || null,
       tuning: { check: TCHECK, fillers: tuning.fillers || [], version: tuning.version || 0, tunedOn: tuning.tunedOn || '' } };
   });
 
@@ -187,7 +187,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   });
   ipcMain.handle('mumble:openPythonSite', () => { shell.openExternal('https://www.python.org/downloads/'); return { ok: true }; });
 
-  ipcMain.handle('mumble:remember', (e, folder) => { const s = readSettings(); s.mumbleLastProject = folder ? path.basename(String(folder)) : null; writeSettings(s); return { ok: true }; });
+  ipcMain.handle('mumble:remember', (e, folder) => { const s = readSettings(); s.mumbleLastProject = folder ? path.basename(String(folder)) : null; s.currentProject = s.mumbleLastProject || s.currentProject || null; writeSettings(s); require('electron').BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('project:changed', s.currentProject); }); return { ok: true }; });
 
   ipcMain.handle('mumble:projects', () => {
     const dir = readSettings().projectsDir; const out = [];
@@ -568,7 +568,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   });
 
   // One underlined word: "it's right" or "not said". Leaves the rest of the line alone.
-  ipcMain.handle('mumble:wordAction', (e, { folder, segId, index, action }) => {
+  ipcMain.handle('mumble:wordAction', (e, { folder, segId, index, action, span }) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
     const file = transcriptFile(folder); const t = readJson(file); if (!t) return { ok: false, error: 'No transcript.' };
     const seg = t.segments.find((x) => x.id === segId); const w = seg && seg.words[index]; if (!w) return { ok: false, error: 'That word is gone.' };
@@ -578,10 +578,12 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
       if (w.p0 == null) w.p0 = w.p; w.ok = s.user; w.p = 1; delete w.quiet; delete w.phantom; delete w.faint;
     } else if (action === 'remove') {
       logEvent({ type: 'word-not-said', project: folder, speaker: seg.speaker, word: bare(w.w), from: w.w, p, quiet: !!w.quiet, phantom: !!w.phantom, d: +(w.end - w.start).toFixed(2), at0: index === 0, line: seg.text.slice(0, 160) });
-      if (seg.words.length === 1) { seg.wasKind = seg.kind; seg.kind = 'sound'; seg.noiseBy = s.user; seg.checked = s.user; }
+      const from = span === 'before' ? 0 : index; const to = span === 'after' ? seg.words.length - 1 : index;
+      if (to - from + 1 >= seg.words.length) { seg.wasKind = seg.kind; seg.kind = 'sound'; seg.noiseBy = s.user; seg.checked = s.user; }
       else {
-        seg.removed = (seg.removed || []).concat([{ w: w.w, index, by: s.user }]);
-        seg.words.splice(index, 1); seg.start = seg.words[0].start; seg.end = seg.words[seg.words.length - 1].end;
+        seg.removed = (seg.removed || []).concat(seg.words.slice(from, to + 1).map((x, n) => ({ w: x.w, index: from + n, by: s.user })));
+        if (to > from) logEvent({ type: 'words-not-said', project: folder, speaker: seg.speaker, span, words: seg.words.slice(from, to + 1).map((x) => ({ w: x.w, p: x.p0 != null ? x.p0 : x.p, bleed: !!x.bleed, faint: !!x.faint })), otherMicLouderBy: seg.otherMicLouderBy != null ? seg.otherMicLouderBy : null, line: seg.text.slice(0, 200) });
+        seg.words.splice(from, to - from + 1); seg.start = seg.words[0].start; seg.end = seg.words[seg.words.length - 1].end;
         seg.text = seg.words.map((x) => x.w).join(' '); seg.edits = (seg.edits || 0) + 1;
       }
     } else return { ok: false, error: 'Unknown action.' };
@@ -596,7 +598,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const seg = t.segments.find((x) => x.id === segId); if (!seg) return { ok: false, error: 'That line is gone.' };
     if (undo) { if (seg.wasKind) { seg.kind = seg.wasKind; delete seg.wasKind; delete seg.noiseBy; } }
     else if (seg.kind !== 'sound') {
-      logEvent({ type: 'line-noise', project: folder, speaker: seg.speaker, line: seg.text.slice(0, 200), seconds: +(seg.end - seg.start).toFixed(2), words: seg.words.map((w) => ({ w: w.w, p: w.p0 != null ? w.p0 : w.p, d: +(w.end - w.start).toFixed(2) })) });
+      logEvent({ type: 'line-noise', project: folder, speaker: seg.speaker, otherMicLouderBy: seg.otherMicLouderBy != null ? seg.otherMicLouderBy : null, line: seg.text.slice(0, 200), seconds: +(seg.end - seg.start).toFixed(2), words: seg.words.map((w) => ({ w: w.w, p: w.p0 != null ? w.p0 : w.p, d: +(w.end - w.start).toFixed(2) })) });
       seg.wasKind = seg.kind; seg.kind = 'sound'; seg.noiseBy = s.user; seg.checked = s.user;
     }
     fs.writeFileSync(file, JSON.stringify(t));

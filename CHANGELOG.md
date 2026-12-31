@@ -1,5 +1,12 @@
 # BiT Hub changelog
 
+## 0.14.0 - 2026-12-31
+- One project for every tool. Click a project's name on the Projects screen to work on it. Every tool opens on that project, and switching it in any tool switches the others.
+- Mumble 0.16.0, mic bleed, from Trevor's second review:
+  - Phrases are now cross-checked between the two mics. Three or more of the same words in order on both mics within two seconds is one person heard twice. The quieter copy is marked as bleed.
+  - Bleed is graded, not on or off. A line where the other mic is far louder (25 dB) is marked as bleed without asking. A line where it is somewhat louder (10 to 25 dB) is only flagged, because most of those turned out to be real quiet talking.
+  - On an underlined word there are two more choices: nothing was said from the start of the line to here, and nothing was said from here to the end.
+
 ## 0.13.0 - 2026-12-31
 - New hub tab: Utilities, with the AI Handbook. It tells any Claude chat how to read a BiT Hub project and what to write back. Three steps to set Claude up, and a button that copies the starter message. The handbook is kept in the projects folder so Claude can read it there.
 - BiT Sense 0.2.0: the question list. Everything the tools were unsure of, in one place. The tools answer each other where they can (a doubted word that is written on screen, a quiet stretch the scene log already explains). Claude answers the rest. Only what nobody can settle is marked for you.
