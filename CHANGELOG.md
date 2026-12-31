@@ -1,5 +1,12 @@
 # BiT Hub changelog
 
+## 0.24.0 - 2026-12-31
+- Story Board 0.7.0. Between every two sections of the outline there is now a transition: what carries the viewer from the end of one into the start of the next. Until one is written it shows the last words out and the first words in. Each is a hard cut, a voiceover line, a title card, a sound, or a scene to make.
+- New tab, To make: everything the episode needs that is not in the recording. Scenes to shoot, cards, sounds, overlays, voiceover. Things land there when you add a scene to make, write a transition that is not a hard cut, or press "Use it" on an idea. Tick them off as they are made.
+- "Add a scene to make": talking heads, an acted-out scene, an outside clip, a meme or a card, anywhere in the outline.
+- Pace. An open section shows its rhythm as a strip of blocks, short for quick shots and long for where it breathes. A clip can be a "Quick hit", cut down to its punchline. A section with no quick shots is flagged.
+- AI Handbook version 11: transitions, pace and things to make.
+
 ## 0.23.0 - 2026-12-31
 - Story Board 0.6.0: the goals come first. A new board starts by asking what the episode is going to be, and the outline is made after that.
 - The direction stays open. Add to it any time; the box clears and your entry joins the list. When it has changed since the board was shaped, a banner says so and gives you a message to copy to Claude, who reworks the outline, the picks and the ideas to match.

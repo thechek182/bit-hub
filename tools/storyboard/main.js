@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.6.0';
+const TOOL_VERSION = '0.7.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -55,7 +55,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const all = live(folder); const sc = ((readJson(L(folder, 'scenes.json')) || {}).scenes) || []; const used = new Set();
     const sections = (d.sections || []).map((sec) => {
       const made = sec.from == null; const mine = all.filter((m) => inSec(m, sec) && !used.has(m.id));      // a moment plays once: the first section that uses it has it
-      const clips = mine.filter((m) => chosen(m, sec)).map((m) => ({ mark: m.id, start: m.start, end: m.end, why: m.why, note: m.note || null, text: m.text, reason: (sec.why || {})[m.id] || null, by: has(sec, 'must', m.id) || m.decision === 'keep' ? 'person' : 'board' }))
+      const clips = mine.filter((m) => chosen(m, sec)).map((m) => { const tr = (sec.trim || {})[m.id]; const ok = tr && tr.end > tr.start && tr.start >= m.start - 3 && tr.end <= m.end + 3; return ({ mark: m.id, start: ok ? tr.start : m.start, end: ok ? tr.end : m.end, quick: ok ? (tr.text || '') : null, full: [m.start, m.end], why: m.why, note: m.note || null, text: m.text, reason: (sec.why || {})[m.id] || null, by: has(sec, 'must', m.id) || m.decision === 'keep' ? 'person' : 'board' }); })
         .concat((sec.extra || []).map((c) => Object.assign({ mark: null, why: ['Added for the story'], by: 'person' }, c))).sort((a, b) => a.start - b.start);
       const out = mine.filter((m) => !chosen(m, sec)).map((m) => ({ mark: m.id, start: m.start, end: m.end, text: m.text, why: has(sec, 'removed', m.id) ? 'Taken out by hand' : m.decision === 'keep' ? 'Kept in Marker, left out to fit the length' : 'Found by Marker, not picked' }));
       clips.forEach((c) => { if (c.mark) used.add(c.mark); });
@@ -64,6 +64,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
         if (!clips.length) flags.push(mine.length ? 'Nothing is picked for this part yet. ' + mine.length + ' moments are waiting below. Put some in, or press "Fit to the goal".' : 'Marker found nothing in this part of the recording (' + clockS(sec.from) + ' to ' + clockS(sec.to) + '). Mark something in the Cutter, or take this part off the board.');
         sc.filter((x) => (x.tags || []).includes('Sets up a joke') && x.start >= sec.from && x.start < sec.to).forEach((x) => { if (clips.length && !clips.some((c) => c.start <= x.start + 30 && c.end >= x.start)) flags.push('"' + x.title + '" sets up a joke, and its opening is not picked. The payoff may not land without it.'); });
         if (sec.target && len > sec.target * 1.3) flags.push('Runs ' + Math.round(len) + ' seconds against an aim of ' + sec.target + '. Press "Fit to the goal", take a clip out, or tighten it in the Cutter.');
+        if (clips.length >= 3 && !clips.some((c) => c.end - c.start <= 6)) flags.push('No quick shots here: every clip runs longer than 6 seconds, so this section will play slow. Cut one or two down to the punchline.');
         clips.forEach((c) => { if (c.note) flags.push('Note on ' + clockS(c.start) + ': ' + c.note); });
       }
       return Object.assign({}, sec, { made, clips, out, seconds: len, flags });
@@ -158,17 +159,19 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const plays = (text) => [...String(text || '').matchAll(/\b(\d{1,3}):([0-5]\d)\b/g)].map((mm) => { const at = +mm[1] * 60 + +mm[2]; const mk = marksAll.find((x) => at >= x.start - 2 && at <= x.end);      // the whole exchange Marker found there, or a good stretch around the time
       const a = mk ? Math.min(mk.start, at - 4) : at - 6, z = mk ? Math.max(mk.end, at + 8) : at + 14; const near = lines.filter((x) => x.end > a && x.start < z);
       return { label: mm[0], start: Math.max(0, a), end: z, text: near.map(say).join('  ') }; });
-    return { ok: true, board: d ? Object.assign({}, d, { sections: f.sections, notes: d.notes || [], direction: seeDirection(d.direction), ideas: (d.ideas || []).map((i) => Object.assign({}, i, { plays: plays(i.text) })) }) : null, pool: f.pool, unused: f.unused, found: f.found, hasScenes: fs.existsSync(L(folder, 'scenes.json')), hasTranscript: !!t,
+    return { ok: true, board: d ? Object.assign({}, d, { sections: f.sections, notes: d.notes || [], made: d.made || [], direction: seeDirection(d.direction), ideas: (d.ideas || []).map((i) => Object.assign({}, i, { plays: plays(i.text) })) }) : null, pool: f.pool, unused: f.unused, found: f.found, hasScenes: fs.existsSync(L(folder, 'scenes.json')), hasTranscript: !!t,
       mediaUrl: file ? pathToFileURL(path.join(dirOf(folder), 'source', file)).href : null, isVideo: file ? !['.wav', '.mp3', '.m4a', '.flac'].includes(path.extname(file).toLowerCase()) : false };
   });
   // A person changed the board. Only the outline, the notes and the ideas are stored; the clips are worked out fresh each time.
   const num = (v) => (v == null || v === '' || isNaN(+v) ? null : +v); const ids = (a) => (Array.isArray(a) ? a.map(String) : []);
-  ipcMain.handle('storyboard:save', (e, { folder, sections, goal, notes, ideas, direction }) => {
+  ipcMain.handle('storyboard:save', (e, { folder, sections, goal, notes, ideas, direction, made }) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const d = readJson(board(folder)); if (!d) return { ok: false, error: 'There is no story board yet.' };
     d.sections = (sections || []).map((x) => { const from = num(x.from), to = num(x.to); const rec = from != null && to != null && to > from;
-      return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, title: String(x.title || '').slice(0, 80), purpose: String(x.purpose || '').slice(0, 600), from: rec ? from : null, to: rec ? to : null, target: num(x.target), notes: x.notes || [], bridge: x.bridge || null, removed: ids(x.removed), must: ids(x.must), added: ids(x.added), fitOut: ids(x.fitOut), extra: x.extra || [] }; });
+      return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, trim: x.trim && typeof x.trim === 'object' ? x.trim : undefined,
+        transition: x.transition && String(x.transition.text || '').trim() ? { kind: String(x.transition.kind || 'Hard cut').slice(0, 30), text: String(x.transition.text).trim().slice(0, 400), by: x.transition.by || s.user } : undefined, title: String(x.title || '').slice(0, 80), purpose: String(x.purpose || '').slice(0, 600), from: rec ? from : null, to: rec ? to : null, target: num(x.target), notes: x.notes || [], bridge: x.bridge || null, removed: ids(x.removed), must: ids(x.must), added: ids(x.added), fitOut: ids(x.fitOut), extra: x.extra || [] }; });
     if (goal !== undefined) d.goal = num(goal);
+    if (Array.isArray(made)) d.made = made.map(String).slice(0, 500);
     if (direction) { const was = seeDirection(d.direction); const keep = d.direction && d.direction.proposal; const sig = (x) => JSON.stringify([x.kind || '', (x.entries || []).map((y) => y.text)]); const changedAt = d.direction && d.direction.changedAt; d.direction = { kind: String(direction.kind || '').slice(0, 60), entries: (direction.entries || []).map((x) => ({ by: String(x.by || s.user), text: String(x.text || '').slice(0, 2000) })).filter((x) => x.text) }; if (keep) d.direction.proposal = keep;
       d.direction.changedAt = sig(was) !== sig(d.direction) ? new Date().toISOString() : changedAt; }      // so the board knows it was shaped for an older direction
     if (notes) d.notes = notes.map((n) => ({ text: String(n.text || '').slice(0, 400), by: n.by || s.user })).filter((n) => n.text);
