@@ -44,17 +44,32 @@
       tr.appendChild(el('td', null, p.created ? new Date(p.created).toLocaleDateString() : 'Unknown'));
       const td = el('td');
       if (p.recordings.length) { const more = el('button', 'ghost', 'Add another'); more.addEventListener('click', () => addRecording(p.folder, null, rec)); td.appendChild(more); td.appendChild(document.createTextNode(' ')); }
+      const sh = el('button', 'ghost', 'Share'); sh.title = 'Pack this project into one file to send to the others.';
+      sh.addEventListener('click', async () => {
+        copyCell = rec; copyVerb = 'Packing'; const r = await window.hub.shareProject(p.folder); copyCell = null; copyVerb = 'Copying';
+        $('newMsg').textContent = r.ok ? 'Packed. Send that file to the others (Google Drive works). They click "Open shared project".' : (r.cancelled ? '' : r.error);
+        loadProjects();
+      });
+      td.appendChild(sh); td.appendChild(document.createTextNode(' '));
       const b = el('button', 'ghost', 'Open folder');
       b.addEventListener('click', () => window.hub.openProject(p.folder));
       td.appendChild(b); tr.appendChild(td);
       tr.addEventListener('dragover', (e) => { e.preventDefault(); tr.classList.add('drop'); });
       tr.addEventListener('dragleave', () => tr.classList.remove('drop'));
-      tr.addEventListener('drop', (e) => { e.preventDefault(); tr.classList.remove('drop'); const f = e.dataTransfer.files[0]; if (f) addRecording(p.folder, f, rec); });
+      tr.addEventListener('drop', (e) => { e.preventDefault(); tr.classList.remove('drop'); const f = e.dataTransfer.files[0]; if (!f || /\.bithub$/i.test(f.name)) return; e.stopPropagation(); addRecording(p.folder, f, rec); });
       table.appendChild(tr);
     });
     box.appendChild(table);
   }
-  let copyCell = null;
+  let copyCell = null, copyVerb = 'Copying';
+  async function openShared(file) {
+    $('newMsg').textContent = 'Opening...'; copyVerb = 'Opening';
+    const r = await window.hub.openShared(file); copyVerb = 'Copying';
+    if (r.ok) $('newMsg').textContent = (r.updated ? 'Updated "' : 'Opened "') + r.name + '" from ' + cap(r.sharedBy || 'someone') + '.' + (r.hasRecording ? '' : ' It came without the recording: click "Add recording" on it.');
+    else $('newMsg').textContent = r.cancelled ? '' : r.error;
+    loadProjects();
+  }
+  $('openShared').addEventListener('click', () => openShared(null));
   async function addRecording(folder, file, cell) {
     copyCell = cell; cell.textContent = file ? 'Starting...' : '';
     const r = await window.hub.addRecording(folder, file);
@@ -62,9 +77,9 @@
     if (!r.ok && !r.cancelled) $('newMsg').textContent = r.error; else $('newMsg').textContent = '';
     loadProjects();
   }
-  window.hub.onCopyProgress((p) => { if (copyCell) copyCell.textContent = 'Copying... ' + Math.floor(100 * p.done / Math.max(1, p.size)) + '%'; });
+  window.hub.onCopyProgress((p) => { const t = copyVerb + '... ' + Math.floor(100 * p.done / Math.max(1, p.size)) + '%'; if (copyCell) copyCell.textContent = t; else if (copyVerb === 'Opening') $('newMsg').textContent = t; });
   window.addEventListener('dragover', (e) => e.preventDefault());
-  window.addEventListener('drop', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && /\.bithub$/i.test(f.name)) openShared(f); });
   $('newProject').addEventListener('submit', async (e) => {
     e.preventDefault();
     const r = await window.hub.createProject($('newName').value);

@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('hub', {
   createProject: (name) => ipcRenderer.invoke('projects:create', name),
   openProject: (folder) => ipcRenderer.invoke('projects:open', folder),
   addRecording: (folder, file) => ipcRenderer.invoke('projects:addRecording', folder, file ? webUtils.getPathForFile(file) : null),
+  shareProject: (folder) => ipcRenderer.invoke('projects:share', folder),
+  openShared: (file) => ipcRenderer.invoke('projects:openShared', file ? webUtils.getPathForFile(file) : null),
   onCopyProgress: (fn) => ipcRenderer.on('projects:copyProgress', (e, p) => fn(p)),
   openTool: (id) => ipcRenderer.invoke('tools:open', id),
   listTools: () => ipcRenderer.invoke('tools:list'),

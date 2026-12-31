@@ -19,6 +19,7 @@ function writeSettings(s) {
   fs.writeFileSync(settingsPath(), JSON.stringify(s, null, 2));
 }
 function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return null; } }
+function cap(x) { x = String(x || 'someone'); return x.charAt(0).toUpperCase() + x.slice(1); }
 function cleanName(name) {
   return String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80);
 }
@@ -275,6 +276,137 @@ ipcMain.handle('projects:addRecording', async (e, folder, given) => {
     try { fs.unlinkSync(part); } catch (x) { /* nothing to clean */ }
     return { ok: false, error: 'The copy did not finish: ' + String(err && err.message ? err.message : err).split('\n')[0] };
   } finally { copying = false; }
+});
+// Share a project: pack it into one .bithub file the other person opens with "Open shared project".
+// Layout of the file: 8 bytes "BITHUB1\n", 4 bytes header length, the header (JSON: project + list of files), then every file end to end.
+const PACK_MAGIC = Buffer.from('BITHUB1\n');
+function walk(dir, rel, out) {
+  let list = []; try { list = fs.readdirSync(path.join(dir, rel), { withFileTypes: true }); } catch (e) { return out; }
+  for (const d of list) {
+    const r = rel ? rel + '/' + d.name : d.name;
+    if (d.name.startsWith('.') || /\.(copying|part)$/.test(d.name)) continue;          // caches and half-copied files
+    if (d.isDirectory()) walk(dir, r, out); else if (d.isFile()) out.push({ path: r, size: fs.statSync(path.join(dir, r)).size });
+  }
+  return out;
+}
+function packList(dir, withRecording) {
+  const files = [];
+  for (const f of ['project.json', 'plan.json', 'decisions.json']) if (fs.existsSync(path.join(dir, f))) files.push({ path: f, size: fs.statSync(path.join(dir, f)).size });
+  walk(dir, 'layers', files);
+  if (withRecording) walk(dir, 'source', files);
+  return files;
+}
+const gb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1048576)) + ' MB');
+let packing = false;
+ipcMain.handle('projects:share', async (e, folder) => {
+  const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
+  if (packing || copying) return { ok: false, error: 'Something else is still being copied. Wait for it to finish.' };
+  const dir = path.join(s.projectsDir, path.basename(String(folder || '')));
+  const meta = readJson(path.join(dir, 'project.json')); if (!meta) return { ok: false, error: 'That project could not be found.' };
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const small = packList(dir, false), big = packList(dir, true);
+  const sizeSmall = small.reduce((n, f) => n + f.size, 0), sizeBig = big.reduce((n, f) => n + f.size, 0);
+  let files = small;
+  if (big.length > small.length) {
+    const pick = await dialog.showMessageBox(win, { type: 'question', title: 'Share project', message: 'Include the recording?',
+      detail: 'With the recording (' + gb(sizeBig) + '): one file with everything. They open it and are ready to go.\n\nWithout it (' + gb(sizeSmall) + '): just the work, like the transcript and edit plan. Pick this if they already have the recording. They add it with "Add recording" after opening.',
+      buttons: ['With the recording', 'Without the recording', 'Cancel'], defaultId: 0, cancelId: 2 });
+    if (pick.response === 2) return { ok: false, cancelled: true };
+    if (pick.response === 0) files = big;
+  }
+  const save = await dialog.showSaveDialog(win, { title: 'Save the shared project', defaultPath: path.join(app.getPath('desktop'), (meta.name || folder) + '.bithub'), filters: [{ name: 'BiT Hub project', extensions: ['bithub'] }] });
+  if (save.canceled || !save.filePath) return { ok: false, cancelled: true };
+  const out = save.filePath; const total = files.reduce((n, f) => n + f.size, 0);
+  if (path.resolve(out).toLowerCase().startsWith(path.resolve(dir).toLowerCase() + path.sep)) return { ok: false, error: 'Save it somewhere outside the project itself, like the Desktop or your Google Drive folder.' };
+  const header = Buffer.from(JSON.stringify({ format: 1, name: meta.name || folder, sharedBy: s.user, sharedAt: new Date().toISOString(), hubVersion: app.getVersion(), files }));
+  const len = Buffer.alloc(4); len.writeUInt32LE(header.length);
+  packing = true; const part = out + '.part';
+  const say = (done) => { if (!e.sender.isDestroyed()) e.sender.send('projects:copyProgress', { folder, name: path.basename(out), done, size: total || 1 }); };
+  try {
+    const w = fs.createWriteStream(part); let done = 0, last = 0;
+    const write = (buf) => new Promise((res, rej) => { w.write(buf, (err) => (err ? rej(err) : res())); });
+    await write(PACK_MAGIC); await write(len); await write(header);
+    for (const f of files) {
+      let sent = 0;
+      for await (const chunk of fs.createReadStream(path.join(dir, f.path), { highWaterMark: 4 * 1048576, end: f.size > 0 ? f.size - 1 : undefined })) {
+        if (f.size === 0) break;
+        await write(chunk); sent += chunk.length; done += chunk.length; const now = Date.now(); if (now - last > 250) { last = now; say(done); }
+      }
+      if (sent !== f.size) throw new Error('"' + f.path + '" changed while it was being packed. Close anything using the project and try again.');
+    }
+    await new Promise((res, rej) => { w.on('error', rej); w.end(res); });
+    fs.renameSync(part, out); say(total || 1);
+    shell.showItemInFolder(out);
+    return { ok: true, file: out, size: total, withRecording: files === big && big.length > small.length };
+  } catch (err) {
+    try { fs.unlinkSync(part); } catch (x) { /* nothing to clean */ }
+    return { ok: false, error: 'The project could not be packed: ' + String(err && err.message ? err.message : err).split('\n')[0] };
+  } finally { packing = false; }
+});
+ipcMain.handle('projects:openShared', async (e, given) => {
+  const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
+  if (packing || copying) return { ok: false, error: 'Something else is still being copied. Wait for it to finish.' };
+  const win = BrowserWindow.fromWebContents(e.sender);
+  let from = given ? String(given) : null;
+  if (!from) {
+    const pick = await dialog.showOpenDialog(win, { title: 'Open a shared project', properties: ['openFile'], filters: [{ name: 'BiT Hub project', extensions: ['bithub'] }] });
+    if (pick.canceled || !pick.filePaths.length) return { ok: false, cancelled: true };
+    from = pick.filePaths[0];
+  }
+  let fd;
+  try {
+    fd = fs.openSync(from, 'r');
+    const head = Buffer.alloc(12); fs.readSync(fd, head, 0, 12, 0);
+    if (!head.subarray(0, 8).equals(PACK_MAGIC)) return { ok: false, error: 'That is not a BiT Hub shared project.' };
+    const hlen = head.readUInt32LE(8); if (hlen < 2 || hlen > 8 * 1048576) return { ok: false, error: 'That shared project is damaged.' };
+    const hbuf = Buffer.alloc(hlen); fs.readSync(fd, hbuf, 0, hlen, 12);
+    let h; try { h = JSON.parse(hbuf.toString('utf8')); } catch (err) { return { ok: false, error: 'That shared project is damaged.' }; }
+    if (!h || h.format !== 1 || !Array.isArray(h.files)) return { ok: false, error: 'That shared project was made by a newer BiT Hub. Update first, then open it.' };
+    // Only plain paths inside the four places a project uses. Nothing may point outside the project.
+    const total = h.files.reduce((n, f) => n + (Number(f.size) || 0), 0);
+    for (const f of h.files) {
+      const parts = String(f.path || '').split('/');
+      const okTop = ['project.json', 'plan.json', 'decisions.json'].includes(f.path) || (['layers', 'source'].includes(parts[0]) && parts.length > 1);
+      if (!okTop || !Number.isFinite(f.size) || f.size < 0 || parts.some((p) => !p || p === '.' || p === '..' || /[<>:"\\|?*\x00-\x1f]/.test(p))) return { ok: false, error: 'That shared project is damaged.' };
+    }
+    if (fs.statSync(from).size !== 12 + hlen + total) return { ok: false, error: 'That shared project is incomplete. It may not have finished downloading. Wait for it to finish, or ask for it again.' };
+    const name = cleanName(h.name); if (!name) return { ok: false, error: 'That shared project is damaged.' };
+    let target = name; let updating = false;
+    if (fs.existsSync(path.join(s.projectsDir, name))) {
+      const pick = await dialog.showMessageBox(win, { type: 'question', title: 'Open shared project', message: 'You already have a project called "' + name + '".',
+        detail: 'Update mine: ' + cap(h.sharedBy) + "'s work replaces yours in this project (your transcript is kept beside it as a backup).\n\nKeep both: theirs is added as a separate project.",
+        buttons: ['Update mine', 'Keep both', 'Cancel'], defaultId: 1, cancelId: 2 });
+      if (pick.response === 2) return { ok: false, cancelled: true };
+      if (pick.response === 0) updating = true;
+      else { let n = 2; while (fs.existsSync(path.join(s.projectsDir, name + ' (' + n + ')'))) n++; target = name + ' (' + n + ')'; }
+    }
+    const dir = path.join(s.projectsDir, target);
+    fs.mkdirSync(s.projectsDir, { recursive: true });
+    try { const free = fs.statfsSync(s.projectsDir); if (free.bavail * free.bsize < total + 500 * 1048576) return { ok: false, error: 'There is not enough free space on this drive (' + gb(total) + ' needed).' }; } catch (err) { /* cannot tell: try anyway */ }
+    packing = true;
+    for (const sub of ['source', 'layers', 'renders']) fs.mkdirSync(path.join(dir, sub), { recursive: true });
+    if (updating) { const tr = path.join(dir, 'layers', 'transcript.json'); if (fs.existsSync(tr)) fs.copyFileSync(tr, path.join(dir, 'layers', 'transcript.before-shared-' + Date.now() + '.json')); }
+    const say = (done) => { if (!e.sender.isDestroyed()) e.sender.send('projects:copyProgress', { folder: target, name: target, done, size: total || 1 }); };
+    let pos = 12 + hlen, done = 0, last = 0; const buf = Buffer.alloc(4 * 1048576);
+    for (const f of h.files) {
+      const to = path.join(dir, ...f.path.split('/')); fs.mkdirSync(path.dirname(to), { recursive: true });
+      const tmp = to + '.part'; const out = fs.openSync(tmp, 'w'); let left = f.size;
+      try {
+        while (left > 0) {
+          const n = fs.readSync(fd, buf, 0, Math.min(buf.length, left), pos); if (n <= 0) throw new Error('The file ended early.');
+          fs.writeSync(out, buf, 0, n); pos += n; left -= n; done += n;
+          const now = Date.now(); if (now - last > 250) { last = now; say(done); await new Promise((r) => setImmediate(r)); }
+        }
+      } finally { fs.closeSync(out); }
+      fs.renameSync(tmp, to);
+    }
+    if (target !== name) { const m = readJson(path.join(dir, 'project.json')); if (m) { m.name = target; fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify(m, null, 2)); } }
+    say(total || 1);
+    const hasRecording = h.files.some((f) => f.path.startsWith('source/'));
+    return { ok: true, folder: target, name: target, sharedBy: h.sharedBy, hasRecording: hasRecording || listProjects().some((p) => p.folder === target && p.recordings.length), updated: updating };
+  } catch (err) {
+    return { ok: false, error: 'The shared project could not be opened: ' + String(err && err.message ? err.message : err).split('\n')[0] };
+  } finally { packing = false; if (fd != null) try { fs.closeSync(fd); } catch (x) { /* already closed */ } }
 });
 ipcMain.handle('tools:list', () => readJson(path.join(__dirname, 'tools', 'registry.json')) || { stages: [], tools: [] });
 // Each tool opens in its own window.

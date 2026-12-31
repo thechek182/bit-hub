@@ -1,5 +1,9 @@
 # BiT Hub changelog
 
+## 0.6.6 - 2026-12-30
+- Share a project. Every project has a "Share" button that packs it into one file, with or without the recording. Send the file to the others. They click "Open shared project" (or drag the file onto BiT Hub) and the project appears, transcript and all.
+- If they already have a project with that name, BiT Hub asks: update theirs, or keep both.
+
 ## 0.6.5 - 2026-12-30
 - Add recording. A new project now has an "Add recording" button on the Projects screen and inside Mumble. Choose the video, or drag it in, and the hub copies it into the project. Nobody needs to find the "source" folder any more.
 - The Projects screen shows which recording each project has.

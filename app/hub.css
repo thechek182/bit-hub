@@ -57,7 +57,7 @@ button { font: 600 13px var(--mono); letter-spacing: 1px; text-transform: upperc
 button:hover { filter: brightness(1.1); }
 button.link { all: unset; cursor: pointer; color: var(--phos); text-decoration: underline; font-size: 12px; }
 button.ghost { background: transparent; color: var(--phos); border: 1px solid var(--phos-dim); padding: 6px 12px; }
-.new { display: grid; grid-template-columns: minmax(220px, 420px) auto 1fr; gap: 10px; align-items: center; margin-bottom: 22px; }
+.new { display: grid; grid-template-columns: minmax(220px, 420px) auto auto 1fr; gap: 10px; align-items: center; margin-bottom: 22px; }
 .msg { color: var(--warn); font-size: 13px; }
 
 table { width: 100%; border-collapse: collapse; }
