@@ -1,5 +1,12 @@
 # BiT Hub changelog
 
+## 0.28.0 - 2026-12-31
+Third polish pass, done against a real, full-size board.
+- One way of writing times everywhere. Story Board, Marker and BiT Form wrote 81:06 where the video player, the Cutter and the other tools wrote 1:21:06. They all write 1:21:06 now, and times typed either way still work.
+- Story Board: every section row stays one line high, however many tags it has. Idea cards line up, with the play buttons on one row and the choices on the next. An idea that names the same time twice gets one play button for it. A running gag the tool counted is hidden once someone has written a real idea about the same thing.
+- Cutter: the rows of thread and scene filters fold away under one line, so the transcript starts near the top. The keyboard help folds away too. Times past an hour no longer wrap.
+- AI Handbook version 13.
+
 ## 0.27.0 - 2026-12-31
 Second polish pass: how the tools fit together, and what each one says when it has nothing to show.
 - Fixed: the Cutter put the parts back into recording order, and dropped their section names, the moment you changed anything in it. An episode that opens on a tease from the end lost that order. The Cutter 0.5.0 now keeps Story Board's order and shows the parts under their section names. Start and Stop on a line trim or stretch the part they touch, in place.

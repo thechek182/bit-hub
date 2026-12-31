@@ -57,3 +57,6 @@
 /* parts that came from Story Board keep its order and its section names */
 .ct-order { padding: 8px 12px; font-size: 12px; color: var(--mute); border-bottom: 1px solid var(--line); }
 .ct-part { padding: 8px 12px 2px; font: 700 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--phos); }
+
+.ct-flt { margin: 4px 0 8px; } .ct-flt summary { cursor: pointer; font-size: 12px; color: var(--mute); } .ct-flt[open] summary { margin-bottom: 6px; }
+.ct-section { grid-template-columns: 152px 46px 1fr auto; } .ct-section .t { white-space: nowrap; }

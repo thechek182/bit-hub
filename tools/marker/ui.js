@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const cap = (x) => String(x || '').charAt(0).toUpperCase() + String(x || '').slice(1);
-  const clock = (t) => { t = Math.max(0, Math.round(t)); const m = Math.floor(t / 60), s = t % 60; return m + ':' + String(s).padStart(2, '0'); };
+  const clock = (t) => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
   const api = window.hub.marker;
   const S = { projects: [], folder: null, player: null, stopAt: null, view: 'open', sort: 'time' };
   const body = () => $('mkBody');

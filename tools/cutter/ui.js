@@ -67,11 +67,12 @@
 
     const stats = el('div', 'mm-stats ct-stats'); left.appendChild(stats); S.stats = stats;
     const warn = el('div', 'ct-warn'); left.appendChild(warn); S.warn = warn;
-    left.appendChild(el('div', 'mm-legend', 'Keys: Space plays and pauses. I marks a start, O marks a stop. Left and right arrows move one second (hold Shift for five).'));
+    { const kd = el('details', 'ct-flt'); kd.appendChild(el('summary', null, 'Keyboard')); kd.appendChild(el('div', 'mm-legend', 'Space plays and pauses. I marks a start, O marks a stop. Left and right arrows move one second (hold Shift for five).')); left.appendChild(kd); }
     const list = el('div', 'ct-sections'); left.appendChild(list); S.list = list;
     work.appendChild(left);
 
     const right = el('div', 'mm-right');
+    let fbox = null; const flt = () => { if (!fbox) { fbox = el('details', 'ct-flt'); fbox.appendChild(el('summary', null, 'Show only part of it: follow a thread, or one kind of scene')); right.appendChild(fbox); } return fbox; };
     if (d.lines || d.scenes) {
       right.appendChild(el('div', 'ct-hint', (d.scenes ? 'The scene headings say what is on screen. "Keep this scene" keeps all of it. ' : '') + (d.lines ? '' : 'This project has no transcript yet, so only the scenes are listed.')));
     }
@@ -83,13 +84,13 @@
         const tb = el('div', 'mm-filters ct-tagfilter'); tb.appendChild(el('span', 'hint', 'Follow one thread:'));
         d.threads.forEach((th) => { const ch = el('button', 'chip thr-' + th.kind, th.name); ch.title = th.kind === 'reference' ? 'A reference to something outside the game' : 'A running thread in this recording';
           ch.addEventListener('click', () => { S.thread = S.thread === th ? null : th; tb.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === ch && S.thread === th)); if (S.thread) S.closed = new Set(); applyTag(); }); tb.appendChild(ch); });
-        right.appendChild(tb);
+        flt().appendChild(tb);
       }
       const allTags = [...new Set((d.scenes || []).flatMap((x) => x.tags || []))];
       if (allTags.length) {
         const bar = el('div', 'mm-filters ct-tagfilter'); bar.appendChild(el('span', 'hint', 'Show only scenes tagged:'));
         allTags.forEach((tag) => { const ch = el('button', 'chip', tag); ch.addEventListener('click', () => { S.tag = S.tag === tag ? null : tag; bar.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === ch && S.tag === tag)); applyTag(); }); bar.appendChild(ch); });
-        right.appendChild(bar);
+        flt().appendChild(bar);
       }
       right.appendChild(el('div', 'ct-hint', 'Every line from Mumble. Click a line to jump to it. "Start" and "Stop" on a line put the cut exactly at the edge of that line, so no word gets clipped.'));
       const box = el('div', 'ct-lines'); const frag = document.createDocumentFragment();

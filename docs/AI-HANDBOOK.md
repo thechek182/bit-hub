@@ -1,6 +1,6 @@
 # BiT Hub AI Handbook
 
-Version 12, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
+Version 13, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
 
 ## What this is
 
@@ -169,7 +169,7 @@ When the person asks you to lay out or rework the video ("make it shorter", "ope
 - **Which moments are in the video.** You do not list clips. For each section the tool takes Marker's moments inside `from`..`to`: kept ones are in; `added` holds ids of undecided moments that are in as well; `fitOut` holds ids of kept moments left out to fit the length; `must` (always in) and `removed` (never in) are the **person's** word and beat everything. A moment plays once: the first section that uses it has it.
 - **"Fit to the goal"** is the tool's own picking: it rewrites `added` and `fitOut` for every section by a simple score. When you pick by judgement instead, write `added` and `fitOut` yourself. Never change `must` or `removed`.
 - `extra` is for clips that are not marks but the story needs: a setup, a reaction, an establishing shot.
-- **`ideas` are how you suggest things.** `kind` is one of: Intro, Outro, Meme, Sound bite, Outside clip, Talking heads, Voiceover, Bridge, Foreshadow, Running gag, Gap, Idea. Write every time you mention as minutes:seconds (54:54): the tool turns each one into a play button with the line said there. `section` is the section id it belongs to, or `null` for the whole episode. Always write them with `"status": "open"`; the person answers each one ("Use it" makes it `yes`, "No" makes it `no`). Never change the status or the text of an idea a person has answered, and never bring back one they said no to. Ideas whose id starts with `auto-` belong to the tool.
+- **`ideas` are how you suggest things.** `kind` is one of: Intro, Outro, Meme, Sound bite, Outside clip, Talking heads, Voiceover, Bridge, Foreshadow, Running gag, Gap, Idea. Write every time the way the tools and the video player show it: minutes:seconds (54:54), and hours:minutes:seconds past the first hour (1:21:06, never 81:06). The tool turns each one into a play button. `section` is the section id it belongs to, or `null` for the whole episode. Always write them with `"status": "open"`; the person answers each one ("Use it" makes it `yes`, "No" makes it `no`). Never change the status or the text of an idea a person has answered, and never bring back one they said no to. Ideas whose id starts with `auto-` belong to the tool.
 - A good idea is specific and comes from the footage: quote the line, give the time, say what would go there. "Add a meme" is useless. "At 54:54 Trevor says to put a glass-shatter sound on every Stone Cold sighting: there are 6 in the picked clips" is an idea.
 
 Rules for a good board:

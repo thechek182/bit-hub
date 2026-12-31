@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.8.2';
+const TOOL_VERSION = '0.9.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -43,7 +43,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     });
     return { sections: [standard('intro')].concat(body, [standard('outro')]) };
   }
-  const clockS = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+  const clockS = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
   // Every moment Marker found that nobody dropped. Kept ones are the person's picks; the rest are still open.
   const live = (folder) => (((readJson(L(folder, 'marks.json')) || {}).marks) || []).filter((m) => !m.decision || m.decision === 'keep').sort((a, b) => a.start - b.start);
   const inSec = (m, sec) => { const mid = (m.start + m.end) / 2; return sec.from != null && mid >= sec.from && mid < sec.to; };
@@ -156,10 +156,12 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const lines = (t && t.segments) || []; const say = (x) => (x.speaker ? x.speaker.charAt(0).toUpperCase() + x.speaker.slice(1) + ': ' : '') + x.text;
     const marksAll = d ? live(folder) : [];
     // Every time written in an idea becomes something you can play: the whole bit, with what is said in it.
-    const plays = (text) => [...String(text || '').matchAll(/\b(\d{1,3}):([0-5]\d)\b/g)].map((mm) => { const at = +mm[1] * 60 + +mm[2]; const mk = marksAll.find((x) => at >= x.start - 2 && at <= x.end);      // the whole exchange Marker found there, or a good stretch around the time
+    const plays = (text) => [...new Map([...String(text || '').matchAll(/\b(?:(\d):)?(\d{1,3}):([0-5]\d)\b/g)].map((mm) => { const at = (+mm[1] || 0) * 3600 + +mm[2] * 60 + +mm[3]; const mk = marksAll.find((x) => at >= x.start - 2 && at <= x.end);      // the whole exchange Marker found there, or a good stretch around the time
       const a = mk ? Math.min(mk.start, at - 4) : at - 6, z = mk ? Math.max(mk.end, at + 8) : at + 14; const near = lines.filter((x) => x.end > a && x.start < z);
-      return { label: mm[0], start: Math.max(0, a), end: z, text: near.map(say).join('  ') }; });
-    return { ok: true, board: d ? Object.assign({}, d, { sections: f.sections, notes: d.notes || [], made: d.made || [], direction: seeDirection(d.direction), ideas: (d.ideas || []).map((i) => Object.assign({}, i, { plays: plays(i.text) })) }) : null, pool: f.pool, unused: f.unused, found: f.found, hasScenes: fs.existsSync(L(folder, 'scenes.json')), hasTranscript: !!t,
+      return [mm[0], { label: mm[0], start: Math.max(0, a), end: z, text: near.map(say).join('  ') }]; })).values()];      // each time once, however often the idea says it
+    return { ok: true, board: d ? Object.assign({}, d, { sections: f.sections, notes: d.notes || [], made: d.made || [], direction: seeDirection(d.direction), ideas: (d.ideas || []).filter((i, n, all) => { // a running gag the tool counted is noise once someone has written a real idea about the same thing
+        if (!String(i.id).startsWith('auto-thread-') || i.status !== 'open') return true; const name = (/^"([^"]+)"/.exec(i.text) || [])[1]; return !(name && all.some((o) => !String(o.id).startsWith('auto-') && String(o.text).toLowerCase().includes(name.toLowerCase()))); })
+        .map((i) => Object.assign({}, i, { plays: plays(i.text) })) }) : null, pool: f.pool, unused: f.unused, found: f.found, hasScenes: fs.existsSync(L(folder, 'scenes.json')), hasTranscript: !!t,
       mediaUrl: file ? pathToFileURL(path.join(dirOf(folder), 'source', file)).href : null, isVideo: file ? !['.wav', '.mp3', '.m4a', '.flac'].includes(path.extname(file).toLowerCase()) : false };
   });
   // A person changed the board. Only the outline, the notes and the ideas are stored; the clips are worked out fresh each time.

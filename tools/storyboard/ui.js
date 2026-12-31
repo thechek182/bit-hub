@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const cap = (x) => String(x || '').charAt(0).toUpperCase() + String(x || '').slice(1);
-  const clock = (t) => { t = Math.max(0, Math.round(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+  const clock = (t) => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };      // the same as the video player and every other tool: 1:21:06, not 81:06
   const api = window.hub.storyboard;
   const S = { projects: [], folder: null, player: null, stopAt: null, user: null, openOut: new Set(), tab: 'outline', playId: 0, openSec: new Set(), openIdea: new Set(), addOpen: null, setOpen: null, editEntry: null, editJoin: null };
   const body = () => $('sbBody'); const note = (t) => { $('sbNote').textContent = t || ''; };
@@ -40,7 +40,7 @@
   }
 
   const KINDS = ['Note', 'Idea', 'Intro', 'Outro', 'Meme', 'Sound bite', 'Outside clip', 'Talking heads', 'Voiceover', 'Bridge', 'Foreshadow', 'Running gag'];
-  const secs = (v) => { const m = /^\s*(\d+):(\d{1,2})\s*$/.exec(v || ''); if (m) return +m[1] * 60 + +m[2]; return /^\s*\d+(\.\d+)?\s*$/.test(v || '') ? +v * 60 : null; };
+  const secs = (v) => { const h = /^\s*(\d+):(\d{1,2}):(\d{1,2})\s*$/.exec(v || ''); if (h) return +h[1] * 3600 + +h[2] * 60 + +h[3]; const m = /^\s*(\d+):(\d{1,2})\s*$/.exec(v || ''); if (m) return +m[1] * 60 + +m[2]; return /^\s*\d+(\.\d+)?\s*$/.test(v || '') ? +v * 60 : null; };
 
   function show(r, p) {
     const D = r.board; const b = body(); b.innerHTML = ''; const who = (S.user || 'someone');
@@ -171,11 +171,11 @@
     function ideaCard(i) {
       const isOpen = S.openIdea.has(i.id); const wrap = el('div', 'sb-ideacard' + (isOpen ? ' open' : '') + (i.status === 'yes' ? ' in' : ''));
       const top = el('div', 'top'); top.appendChild(el('span', 'kind', i.kind)); const tx = el('div', 'txt', i.text); tx.title = 'Click to read all of it'; tx.addEventListener('click', () => { if (isOpen) S.openIdea.delete(i.id); else S.openIdea.add(i.id); draw(); }); top.appendChild(tx); wrap.appendChild(top);
-      const bar = el('div', 'bar'); const pl = i.plays || [];
-      pl.forEach((x) => { const b = el('button', 'playchip', '\u25B6 ' + x.label); b.title = x.text || ''; b.addEventListener('click', () => play(x.start, x.end)); bar.appendChild(b); });
-      if (pl.length > 1) { const b = el('button', 'playchip all', '\u25B6 Play all ' + pl.length); b.addEventListener('click', () => playAll(pl)); bar.appendChild(b); }
-      bar.appendChild(el('span', 'by', i.by === 'story board' ? 'From the tool' : 'From ' + cap(i.by)));
-      if (i.status === 'open') { const y = el('button', 'ghost', 'Use it'); y.addEventListener('click', () => { S.openIdea.add(i.id); useIdea(i); }); bar.appendChild(y); } else bar.appendChild(el('span', 'hint', 'Using'));
+      const pl = i.plays || [];
+      if (pl.length) { const pr = el('div', 'plays'); pl.forEach((x) => { const b = el('button', 'playchip', '\u25B6 ' + x.label); b.title = x.text || ''; b.addEventListener('click', () => play(x.start, x.end)); pr.appendChild(b); });
+        if (pl.length > 1) { const b = el('button', 'playchip all', '\u25B6 Play all ' + pl.length); b.addEventListener('click', () => playAll(pl)); pr.appendChild(b); } wrap.appendChild(pr); }
+      const bar = el('div', 'bar'); bar.appendChild(el('span', 'by', i.by === 'story board' ? 'From the tool' : 'From ' + cap(i.by)));
+      if (i.status === 'open') { const y = el('button', 'ghost', 'Use it'); y.addEventListener('click', () => { S.openIdea.add(i.id); useIdea(i); }); bar.appendChild(y); } else bar.appendChild(el('span', 'hint using', 'Using'));
       if (!isOpen) { const hw = el('button', 'link', i.how || (i.uses || []).length ? 'Change how' : 'Say how'); hw.addEventListener('click', () => { S.openIdea.add(i.id); draw(); }); bar.appendChild(hw); }
       const no = el('button', 'link', i.status === 'open' ? 'No' : 'Take off'); no.addEventListener('click', () => { i.status = 'no'; save(); }); bar.appendChild(no); wrap.appendChild(bar);
       if (!isOpen && (i.how || (i.uses || []).length)) wrap.appendChild(el('div', 'howline', 'How: ' + [(i.uses || []).join(', '), i.how].filter(Boolean).join('. ')));
