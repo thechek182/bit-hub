@@ -440,6 +440,7 @@ async function crewRequest(route, body) {
   return crewCall(route, body, pass);
 }
 require('./tools/mumble/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson, crewRequest });
+require('./tools/listener/main').register({ app, ipcMain, readSettings, writeSettings, readJson });
 
 function createWindow() {
   const win = new BrowserWindow({

@@ -14,7 +14,7 @@
       "stage": "Understand the footage",
       "job": "Transcribes every voice, word by word. Learns how we talk.",
       "status": "ready",
-      "version": "0.13.0"
+      "version": "0.14.0"
     },
     {
       "id": "watcher",
@@ -27,8 +27,9 @@
       "id": "listener",
       "name": "Listener",
       "stage": "Understand the footage",
-      "job": "Laughs, dead air, volume spikes and swears.",
-      "status": "planned"
+      "job": "Finds the laughs, the dead air, the loud moments and the swears.",
+      "status": "ready",
+      "version": "0.1.0"
     },
     {
       "id": "marker",

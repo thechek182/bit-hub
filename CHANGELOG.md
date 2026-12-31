@@ -1,5 +1,9 @@
 # BiT Hub changelog
 
+## 0.7.0 - 2026-12-30
+- New tool: Listener 0.1.0. It goes through a recording and finds four things: the laughs, the dead air where nobody talks, the loud moments, and the swears. Everything is shown on a timeline and in a list, and clicking a moment plays it. It needs Mumble's transcript first. This is a first build: its settings have not been tuned on a real review yet.
+- Mumble 0.14.0: a "Tag" button beside "Keep". Tag a line as a recurring bit (with a name, and it suggests names you have used before) or as a sound bite. Mumble only records the tags; a later tool will collect and reuse them. A "Tagged" filter shows them.
+
 ## 0.6.8 - 2026-12-30
 - Mumble 0.13.0, from Trevor's full review of Ultimate Drummer.
 - Spot check: a new filter that picks 30 random lines Mumble did not flag and nobody has touched. Mark each Right or Wrong. At the end it tells you roughly how many mistakes are slipping through unflagged.

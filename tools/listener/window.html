@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self' file:; style-src 'self'; script-src 'self'">
+<title>Listener</title>
+<link rel="stylesheet" href="../../app/hub.css">
+<link rel="stylesheet" href="../mumble/ui.css">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body class="toolwin">
+<div class="tw-update" id="twUpdate" hidden></div>
+<header class="tw-top">
+  <div class="mm-head"><img src="icon.svg" alt=""><div><h1>Listener</h1><div class="sub">Finds the laughs, the dead air, the loud moments and the swears. <span id="lsVersion"></span></div></div></div>
+  <div class="tw-pick"><label for="lsProject">Project</label><select id="lsProject"></select></div>
+  <div class="tw-who"><div id="twWho"></div></div>
+</header>
+<div class="msg tw-note" id="lsNote"></div>
+<main class="tw-body" id="lsBody"></main>
+<script src="ui.js"></script>
+</body>
+</html>

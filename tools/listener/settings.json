@@ -1,0 +1,8 @@
+{
+ "version": 1,
+ "notes": "What Listener looks for. First settings, not tuned on a real review yet.",
+ "deadAirSeconds": 4.0,
+ "loudAboveTalkingDb": 9.0,
+ "loudKeep": 40,
+ "laughJoinSeconds": 1.5
+}

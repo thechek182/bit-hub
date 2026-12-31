@@ -9,6 +9,15 @@ contextBridge.exposeInMainWorld('hub', {
   publish: () => ipcRenderer.invoke('hub:publish'),
   onPublishLog: (fn) => ipcRenderer.on('hub:publishLog', (e, line) => fn(line)),
   chooseProjectsDir: () => ipcRenderer.invoke('hub:chooseProjectsDir'),
+  listener: {
+    status: () => ipcRenderer.invoke('listener:status'),
+    remember: (folder) => ipcRenderer.invoke('listener:remember', folder),
+    projects: () => ipcRenderer.invoke('listener:projects'),
+    load: (folder) => ipcRenderer.invoke('listener:load', folder),
+    run: (folder) => ipcRenderer.invoke('listener:run', folder),
+    cancel: () => ipcRenderer.invoke('listener:cancel'),
+    onProgress: (fn) => ipcRenderer.on('listener:progress', (e, m) => fn(m))
+  },
   mumble: {
     status: () => ipcRenderer.invoke('mumble:status'),
     setup: () => ipcRenderer.invoke('mumble:setup'),
@@ -25,6 +34,8 @@ contextBridge.exposeInMainWorld('hub', {
     noiseLine: (o) => ipcRenderer.invoke('mumble:noiseLine', o),
     wordAction: (o) => ipcRenderer.invoke('mumble:wordAction', o),
     spot: (o) => ipcRenderer.invoke('mumble:spot', o),
+    tags: (folder) => ipcRenderer.invoke('mumble:tags', folder),
+    tag: (o) => ipcRenderer.invoke('mumble:tag', o),
     wordCheck: (folder) => ipcRenderer.invoke('mumble:wordCheck', folder),
     wordAnswer: (o) => ipcRenderer.invoke('mumble:wordAnswer', o),
     sync: () => ipcRenderer.invoke('mumble:sync'),

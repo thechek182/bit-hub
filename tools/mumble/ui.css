@@ -103,3 +103,8 @@
 .spotacts { display: none; gap: 8px; align-items: center; }
 body.spotmode .spotacts { display: inline-flex; }
 body.spotmode .mm-line .acts > button.ok, body.spotmode .mm-line .acts > button.noisebtn { display: none; }
+
+.mm-line.tagged .tagbtn { color: #ffd76a; border-color: #ffd76a; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-wordmenu input { padding: 8px 10px; background: #0a0c0b; color: inherit; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+.mm-wordmenu .sug { display: flex; flex-wrap: wrap; gap: 6px; }
+.mm-wordmenu .sug .chip { padding: 3px 9px; font-size: 11px; }

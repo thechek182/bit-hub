@@ -216,6 +216,35 @@
     const ok = row.querySelector('.ok');
     ok.hidden = !lineNeedsCheck(seg);
   }
+  // Tags: recurring bits and sound bites. Recorded here, used by later tools.
+  const tagOf = (seg) => (S.tags || []).find((x) => x.segment === seg.id);
+  function drawTag(row, seg) {
+    const t = tagOf(seg); const b = row.querySelector('.tagbtn'); if (!b) return;
+    row.classList.toggle('tagged', !!t);
+    b.textContent = !t ? 'Tag' : (t.type === 'bit' ? 'Bit: ' + t.name : 'Sound bite');
+  }
+  function tagMenu(row, seg, anchor) {
+    closeWordMenu();
+    const m = el('div', 'mm-wordmenu'); const cur = tagOf(seg);
+    const set = async (type, name) => {
+      closeWordMenu();
+      const x = await api.tag({ folder: S.folder, segId: seg.id, type, name }); if (!x.ok) { note(x.error); return; }
+      S.tags = x.tags; S.bitNames = x.bitNames; drawTag(row, seg); saved(); if (S.filter === 'tagged') applyFilter();
+    };
+    m.appendChild(el('div', 'q', 'Recurring bit'));
+    const input = el('input'); input.type = 'text'; input.maxLength = 60; input.placeholder = 'Name of the bit'; input.value = cur && cur.type === 'bit' ? cur.name : ''; m.appendChild(input);
+    const names = (S.bitNames || []).slice(0, 6);
+    if (names.length) { const sug = el('div', 'sug'); names.forEach((n) => { const c = el('button', 'chip', n); c.addEventListener('click', () => set('bit', n)); sug.appendChild(c); }); m.appendChild(sug); }
+    const save = el('button', null, 'Save as a bit'); save.addEventListener('click', () => set('bit', input.value)); m.appendChild(save);
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') set('bit', input.value); });
+    const sb = el('button', null, 'It\'s a sound bite'); sb.title = 'A short clip worth reusing as a sound effect or stinger.'; sb.addEventListener('click', () => set('soundbite')); m.appendChild(sb);
+    if (cur) { const rm = el('button', 'link', 'Remove the tag'); rm.addEventListener('click', () => set(null)); m.appendChild(rm); }
+    m.addEventListener('click', (ev) => ev.stopPropagation());
+    document.body.appendChild(m);
+    const r = anchor.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + 'px';
+    m.style.top = (r.bottom + 6 + m.offsetHeight > window.innerHeight ? r.top - m.offsetHeight - 6 : r.bottom + 6) + 'px';
+    input.focus();
+  }
   // Clicking an underlined word asks about that word only.
   function closeWordMenu() { const m = document.querySelector('.mm-wordmenu'); if (m) m.remove(); }
   document.addEventListener('click', (ev) => { if (!ev.target.closest('.mm-wordmenu') && !ev.target.closest('.w.unsure')) closeWordMenu(); });
@@ -440,6 +469,7 @@
     if (S.filter === 'spot' && !(S.data.spotCheck && S.data.spotCheck.ids.includes(seg.id))) return false;
     if (S.filter === 'reactions' && !isReaction(seg)) return false;
     if (S.filter === 'kept' && !S.kept[seg.id]) return false;
+    if (S.filter === 'tagged' && !tagOf(seg)) return false;
     if (S.filter === 'sounds' && (seg.kind === 'speech' || seg.kind === 'bleed')) return false;
     if (S.filter === 'bleed' && seg.kind !== 'bleed' && !seg.words.some((w) => w.bleed)) return false;
     if (S.filter === 'all' && seg.kind === 'bleed' && !S.showBleed) return false;
@@ -483,6 +513,7 @@
   }
   function showTranscript(r, afterWordCheck) {
     Object.keys(S.voices || {}).forEach((k) => S.voices[k].pause());
+    S.tags = []; S.bitNames = []; api.tags(S.folder).then((x) => { if (x && x.ok) { S.tags = x.tags; S.bitNames = x.bitNames; S.data.segments.forEach((sg) => { if (S.rows[sg.id]) drawTag(S.rows[sg.id], sg); }); } });
     S.data = r.transcript; S.kept = r.kept || {}; S.rows = {}; S.filter = 'all'; S.query = ''; S.voices = {};
     const b = body(); b.innerHTML = '';
     const work = el('div', 'mm-work');
@@ -512,7 +543,7 @@
     const search = el('input'); search.type = 'text'; search.placeholder = 'Search the transcript'; filters.appendChild(search);
     const speakers = [...new Set(S.data.segments.map((s) => s.speaker))];
     const hasBleed = S.data.segments.some((x) => x.kind === 'bleed' || x.words.some((w) => w.bleed));
-    const chips = [['all', 'All'], ['unsure', 'To check'], ['spot', 'Spot check'], ['kept', 'Must-keep'], ['reactions', 'Reactions'], ['sounds', 'Sounds']].concat(hasBleed ? [['bleed', 'Mic bleed']] : []).concat(speakers.map((s) => [s, cap(s)]));
+    const chips = [['all', 'All'], ['unsure', 'To check'], ['spot', 'Spot check'], ['kept', 'Must-keep'], ['tagged', 'Tagged'], ['reactions', 'Reactions'], ['sounds', 'Sounds']].concat(hasBleed ? [['bleed', 'Mic bleed']] : []).concat(speakers.map((s) => [s, cap(s)]));
     chips.forEach(([k, t]) => { const c = el('button', 'chip' + (k === 'all' ? ' on' : ''), t); c.addEventListener('click', async () => { if (k === 'spot') { const sc = S.data.spotCheck; const done = sc && Object.keys(sc.answers || {}).length >= sc.ids.length; if (!(await startSpot(done && S.filter === 'spot' && confirm('Start a new spot check with 30 different lines?')))) return; } S.filter = k; filters.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); applyFilter(); }); filters.appendChild(c); });
     const shown = el('span', 'hint'); shown.id = 'mmShown'; shown.style.margin = '0 0 0 8px'; filters.appendChild(shown);
     search.addEventListener('input', () => { S.query = search.value.trim().toLowerCase(); applyFilter(); });
@@ -537,7 +568,10 @@
       acts.appendChild(nz);
       const k = el('button', 'keep', S.kept[seg.id] ? 'Kept' : 'Keep'); k.title = 'Mark this line as must-keep. It goes in the cut no matter what.';
       k.addEventListener('click', async () => { const x = await api.toggleKeep({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error || 'Could not save.'); return; } if (x.kept) S.kept[seg.id] = x.by; else delete S.kept[seg.id]; row.classList.toggle('kept', x.kept); k.textContent = x.kept ? 'Kept' : 'Keep'; drawStats(); saved(); });
-      acts.appendChild(k); row.appendChild(acts);
+      acts.appendChild(k);
+      const tg = el('button', 'tagbtn', 'Tag'); tg.title = 'Mark this line as a recurring bit or a sound bite, to reuse later.';
+      tg.addEventListener('click', (ev) => { ev.stopPropagation(); tagMenu(row, seg, tg); });
+      acts.appendChild(tg); row.appendChild(acts); drawTag(row, seg);
       fillWords(row, seg); S.rows[seg.id] = row; frag.appendChild(row);
     });
     if (!S.data.segments.length) frag.appendChild(el('div', 'empty', 'Mumble did not find any speech on the tracks you tagged. Use "Transcribe again" to check who is on each track.'));

@@ -1,7 +1,7 @@
 {
   "name": "bit-hub",
   "productName": "BiT Hub",
-  "version": "0.6.8",
+  "version": "0.7.0",
   "description": "BiT Hub - one app, many small video tools.",
   "main": "main.js",
   "private": true,
@@ -62,7 +62,7 @@
       }
     ],
     "asarUnpack": [
-      "tools/mumble/engine/**"
+      "tools/*/engine/**"
     ]
   }
 }

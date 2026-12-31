@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.13.0';
+const TOOL_VERSION = '0.14.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -631,6 +631,30 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     }
     writeJson(file, plan);
     return { ok: true, kept, by: s.user };
+  });
+
+  // Tags: "this is a recurring bit" / "this is a sound bite". Mumble only records them. A later tool collects and reuses them.
+  const tagsFile = (folder) => path.join(projectDir(folder), 'layers', 'tags.json');
+  function bitNames() {   // every bit name used in any project on this PC, most used first
+    const count = {}; let names = [];
+    try { names = fs.readdirSync(readSettings().projectsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { names = []; }
+    names.forEach((n) => { const t = readJson(path.join(readSettings().projectsDir, n, 'layers', 'tags.json')); ((t && t.tags) || []).forEach((x) => { if (x.type === 'bit' && x.name) count[x.name] = (count[x.name] || 0) + 1; }); });
+    return Object.keys(count).sort((a, b) => count[b] - count[a]);
+  }
+  ipcMain.handle('mumble:tags', (e, folder) => ({ ok: true, tags: (readJson(tagsFile(folder)) || {}).tags || [], bitNames: bitNames() }));
+  ipcMain.handle('mumble:tag', (e, { folder, segId, type, name }) => {
+    const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
+    const t = readJson(transcriptFile(folder)); const seg = t && t.segments.find((x) => x.id === segId); if (!seg) return { ok: false, error: 'That line is gone.' };
+    const data = readJson(tagsFile(folder)) || { formatVersion: 1, layer: 'tags', addedBy: 'mumble', tags: [] };
+    data.tags = (data.tags || []).filter((x) => x.segment !== segId);
+    if (type === 'bit' || type === 'soundbite') {
+      const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (type === 'bit' && !clean) return { ok: false, error: 'Give the bit a name, so the next time it comes up it gets the same one.' };
+      data.tags.push({ segment: segId, type, name: type === 'bit' ? clean : null, speaker: seg.speaker, track: seg.track, start: seg.start, end: seg.end, text: seg.text.slice(0, 300), by: s.user, at: new Date().toISOString() });
+      logEvent({ type: 'tag', project: folder, tag: type, name: clean || null, speaker: seg.speaker, line: seg.text.slice(0, 200) });
+    }
+    writeJson(tagsFile(folder), data);
+    return { ok: true, tags: data.tags, bitNames: bitNames() };
   });
 
   ipcMain.handle('mumble:export', (e, { folder, kind }) => {
