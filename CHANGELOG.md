@@ -1,5 +1,8 @@
 # BiT Hub changelog
 
+## 0.16.1 - 2026-12-31
+- The "Look" section is renamed "Create": assets, intros, captions, text, overlays, colour and filters.
+
 ## 0.16.0 - 2026-12-31
 - New tool: Marker 0.1.0. It finds the moments worth keeping and says why: runs of laughter, the loudest moments, mentions of things outside the game, anything marked in Mumble, and the setups later jokes depend on. Keep puts the moment in the Cutter. Drop records that you did not want it. Nothing is cut by itself. Every answer is recorded for it to learn from later.
 - Marker moved to "Shape the video", next to the Cutter. It was planned as a hotkey while recording; it is now the tool that proposes what to keep.

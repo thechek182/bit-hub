@@ -4,7 +4,7 @@
     "Understand the footage",
     "Shape the video",
     "Sound",
-    "Look",
+    "Create",
     "Publish"
   ],
   "tools": [
@@ -102,35 +102,35 @@
     {
       "id": "text-tool",
       "name": "Text Tool",
-      "stage": "Look",
+      "stage": "Create",
       "job": "On-screen text in our saved styles.",
       "status": "planned"
     },
     {
       "id": "overlay-maker",
       "name": "Overlay Maker",
-      "stage": "Look",
+      "stage": "Create",
       "job": "Build an overlay once, place it by spoken line.",
       "status": "planned"
     },
     {
       "id": "asset-maker",
       "name": "Asset Maker",
-      "stage": "Look",
+      "stage": "Create",
       "job": "Create, view, edit and organise reusable assets as recipes.",
       "status": "planned"
     },
     {
       "id": "colour-tone",
       "name": "Colour and Tone",
-      "stage": "Look",
+      "stage": "Create",
       "job": "Hue, colour and filter presets.",
       "status": "planned"
     },
     {
       "id": "captioner",
       "name": "Captioner",
-      "stage": "Look",
+      "stage": "Create",
       "job": "Styled captions from the transcript.",
       "status": "planned"
     },
