@@ -70,14 +70,15 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
   // How strong a moment looks, from what Marker and the person said about it. Per second, so a long clip has to earn its length.
   const score = (m) => {
     const w = (m.why || []).join(' | '); const l = /(\d+) laughs/.exec(w);
-    let s = (l ? +l[1] * 2 : 0) + (/loud/i.test(w) ? 1 : 0) + (w.match(/Mentions/g) || []).length * 1.5 + (/Sets up a joke/.test(w) ? 3 : 0) + (/Mumble|tag/i.test(w) ? 3 : 0);
+    let s = (l ? +l[1] * 2 : 0) + (/loud/i.test(w) ? 1 : 0) + (w.match(/Mentions/g) || []).length * 1.5 + (/Sets up a joke/.test(w) ? 6 : 0) + (/Mumble|tag/i.test(w) ? 3 : 0);
+    const st = m.sceneTags || []; if (st.includes('Sets up a joke')) s += 4; if (st.includes('Key moment')) s += 2;      // later jokes lean on these scenes
     if (m.decision === 'keep') s += 5; if (/Good opening|Sound bite/i.test(m.note || '')) s += 3;
     return (s + 1) / Math.sqrt(Math.max(6, m.end - m.start));
   };
   // The job: pick the moments. For each section, take the strongest until the section reaches its aim.
   // What a person put in stays in; what a person took out stays out. Everything else is re-picked each time.
   function fit(folder, d) {
-    const all = live(folder); let n = 0, secs = 0; const taken = new Set();
+    const all = live(folder); let n = 0, secs = 0; const taken = new Set(); const chosenBy = new Map();
     (d.sections || []).forEach((sec) => {
       if (sec.from == null) return; sec.added = []; sec.fitOut = [];
       if (!sec.target) return;
@@ -86,8 +87,18 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
       c.filter((m) => !take.has(m.id)).sort((a, b) => score(b) - score(a)).forEach((m) => { const L2 = m.end - m.start; if (!take.size || len + L2 <= sec.target * 1.1) { take.add(m.id); len += L2; } });
       sec.fitOut = c.filter((m) => m.decision === 'keep' && !take.has(m.id)).map((m) => m.id);
       sec.added = c.filter((m) => m.decision !== 'keep' && take.has(m.id) && !has(sec, 'must', m.id)).map((m) => m.id);
-      take.forEach((id) => taken.add(id)); n += take.size; secs += len;
+      take.forEach((id) => { taken.add(id); chosenBy.set(id, sec.id); }); n += take.size; secs += len;
     });
+    // Sections that came in short leave time over. Spend it on the best moments still out, wherever they are, without letting one section balloon.
+    if (d.goal && secs < d.goal) {
+      const lenOf = (sec) => all.filter((m) => inSec(m, sec) && taken.has(m.id) && chosenBy.get(m.id) === sec.id).reduce((x, m) => x + (m.end - m.start), 0);
+      all.filter((m) => !taken.has(m.id)).sort((a, b) => score(b) - score(a)).forEach((m) => {
+        const sec = (d.sections || []).find((x) => x.target && inSec(m, x) && !has(x, 'removed', m.id)); const L2 = m.end - m.start;
+        if (!sec || secs + L2 > d.goal || lenOf(sec) + L2 > sec.target * 1.5) return;
+        taken.add(m.id); chosenBy.set(m.id, sec.id); secs += L2; n++;
+        if (m.decision === 'keep') sec.fitOut = sec.fitOut.filter((x) => x !== m.id); else sec.added.push(m.id);
+      });
+    }
     d.fitted = { at: new Date().toISOString(), by: readSettings().user || null };
     return { clips: n, seconds: secs };
   }
