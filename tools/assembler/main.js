@@ -33,7 +33,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   ipcMain.handle('assembler:projects', () => {
     const dir = readSettings().projectsDir; const out = []; let names = [];
     try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { return out; }
-    for (const n of names) { const meta = readJson(path.join(dir, n, 'project.json')); if (!meta) continue; out.push({ folder: n, name: meta.name || n, parts: sectionsOf(n).length }); }
+    for (const n of names) { const meta = readJson(path.join(dir, n, 'project.json')); if (!meta || meta.hidden) continue; out.push({ folder: n, name: meta.name || n, parts: sectionsOf(n).length }); }
     return out;
   });
   ipcMain.handle('assembler:load', (e, folder) => {

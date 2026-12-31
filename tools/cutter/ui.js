@@ -76,6 +76,15 @@
       right.appendChild(el('div', 'ct-hint', (d.scenes ? 'The scene headings say what is on screen. "Keep this scene" keeps all of it. ' : '') + (d.lines ? '' : 'This project has no transcript yet, so only the scenes are listed.')));
     }
     if (d.lines || d.scenes) {
+      const tools = el('div', 'mm-filters'); const ca = el('button', 'link', 'Collapse all scenes'); const ea = el('button', 'link', 'Expand all');
+      ca.addEventListener('click', () => { S.closed = new Set((d.scenes || []).map((x) => String(x.start))); applyTag(); }); ea.addEventListener('click', () => { S.closed = new Set(); applyTag(); });
+      if (d.scenes) { tools.appendChild(ca); tools.appendChild(ea); right.appendChild(tools); }
+      if (d.threads && d.threads.length) {
+        const tb = el('div', 'mm-filters ct-tagfilter'); tb.appendChild(el('span', 'hint', 'Follow one thread:'));
+        d.threads.forEach((th) => { const ch = el('button', 'chip thr-' + th.kind, th.name); ch.title = th.kind === 'reference' ? 'A reference to something outside the game' : 'A running thread in this recording';
+          ch.addEventListener('click', () => { S.thread = S.thread === th ? null : th; tb.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === ch && S.thread === th)); if (S.thread) S.closed = new Set(); applyTag(); }); tb.appendChild(ch); });
+        right.appendChild(tb);
+      }
       const allTags = [...new Set((d.scenes || []).flatMap((x) => x.tags || []))];
       if (allTags.length) {
         const bar = el('div', 'mm-filters ct-tagfilter'); bar.appendChild(el('span', 'hint', 'Show only scenes tagged:'));
@@ -88,7 +97,8 @@
       let si = 0; const scenes = d.scenes || [];
       const heading = (sc) => {
         const h = el('div', 'ct-scene k-' + sc.kind.replace(/\s+/g, '-'));
-        h.dataset.tags = (sc.tags || []).join('|');
+        h.dataset.tags = (sc.tags || []).join('|'); h.dataset.start = String(sc.start);
+        const fold = el('button', 'fold', ''); fold.title = 'Collapse or expand this scene'; fold.addEventListener('click', () => { S.closed = S.closed || new Set(); if (S.closed.has(h.dataset.start)) S.closed.delete(h.dataset.start); else S.closed.add(h.dataset.start); applyTag(); }); h.appendChild(fold);
         const t = el('button', 't', clock(sc.start)); t.addEventListener('click', () => { stopPreview(); v.currentTime = sc.start; v.play().catch(() => {}); }); h.appendChild(t);
         const mid = el('div', 'what'); mid.appendChild(el('b', null, sc.title)); mid.appendChild(el('span', 'kind', sc.kind + ', ' + clock(sc.end - sc.start))); if (sc.tags && sc.tags.length) { const tg = el('span', 'tags'); sc.tags.forEach((x) => tg.appendChild(el('span', 'tagchip', x))); mid.appendChild(tg); }
         const on = el('div', 'on', sc.onScreen); on.hidden = true; mid.appendChild(on);
@@ -99,7 +109,7 @@
       };
       (d.lines || []).forEach((ln) => {
         while (si < scenes.length && scenes[si].start <= ln.start) heading(scenes[si++]);
-        const row = el('div', 'ct-line' + (kept[ln.id] ? ' must' : '')); row.dataset.start = ln.start;
+        const row = el('div', 'ct-line' + (kept[ln.id] ? ' must' : '')); row.dataset.start = ln.start; row.dataset.text = ln.text.toLowerCase();
         const t = el('button', 't', clock(ln.start)); t.addEventListener('click', () => { stopPreview(); v.currentTime = ln.start; v.play().catch(() => {}); }); row.appendChild(t);
         row.appendChild(el('span', 'spk ' + (ln.speaker || ''), cap(ln.speaker)));
         const txt = el('span', 'txt', ln.text); if (kept[ln.id]) txt.appendChild(el('span', 'tag2', 'must-keep')); row.appendChild(txt);
@@ -118,10 +128,17 @@
     draw();
   }
 
-  // Tag filter: hide every scene (and its lines) that does not carry the chosen tag.
+  // What is shown in the list: the chosen tag, the chosen thread, and which scenes are collapsed.
   function applyTag() {
-    if (!S.linesBox) return; let show = true;
-    [...S.linesBox.children].forEach((row) => { if (row.classList.contains('ct-scene')) show = !S.tag || (row.dataset.tags || '').split('|').includes(S.tag); row.hidden = !show; });
+    if (!S.linesBox) return; S.closed = S.closed || new Set();
+    const kids = [...S.linesBox.children]; let head = null, tagOk = true, shut = false, any = false;
+    const close = () => { if (head) { head.hidden = !tagOk || (!!S.thread && !any); head.classList.toggle('shut', shut); } };
+    kids.forEach((row) => {
+      if (row.classList.contains('ct-scene')) { close(); head = row; any = false; tagOk = !S.tag || (row.dataset.tags || '').split('|').includes(S.tag); shut = S.closed.has(row.dataset.start); return; }
+      const hit = !S.thread || S.thread.words.some((w) => row.dataset.text.includes(w));
+      row.hidden = !tagOk || !hit || shut; row.classList.toggle('thread', !!S.thread && hit); if (hit) any = true;
+    });
+    close();
   }
   function markStart() { stopPreview(); S.from = S.player.currentTime; draw(); }
   function markStop() { stopPreview(); addSection(S.from, S.player.currentTime); }

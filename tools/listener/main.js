@@ -25,7 +25,7 @@ exports.register = function ({ app, ipcMain, readSettings, writeSettings, readJs
     const dir = readSettings().projectsDir; const out = []; let names = [];
     try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { return out; }
     for (const n of names) {
-      const meta = readJson(path.join(dir, n, 'project.json')); if (!meta) continue;
+      const meta = readJson(path.join(dir, n, 'project.json')); if (!meta || meta.hidden) continue;
       const t = readJson(transcriptFile(n));
       const media = t && t.source ? path.join(dir, n, 'source', path.basename(String(t.source))) : null;
       out.push({ folder: n, name: meta.name || n, hasTranscript: !!(t && Array.isArray(t.segments)), hasRecording: !!(media && fs.existsSync(media)), hasLayer: fs.existsSync(layerFile(n)) });

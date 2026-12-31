@@ -25,7 +25,7 @@ function cleanName(name) {
 }
 
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
-function listProjects() {
+function listProjects(showHidden) {
   const dir = readSettings().projectsDir;
   let names = [];
   try { names = fs.readdirSync(dir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name); } catch (e) { return []; }
@@ -33,6 +33,7 @@ function listProjects() {
   for (const n of names) {
     const meta = readJson(path.join(dir, n, 'project.json'));
     if (!meta) continue; // not a BiT Hub project
+    if (meta.hidden && !showHidden) continue;
     const plan = readJson(path.join(dir, n, 'plan.json'));
     let recordings = [];
     try { recordings = fs.readdirSync(path.join(dir, n, 'source')).filter((f) => MEDIA.includes(path.extname(f).toLowerCase())); } catch (e) { recordings = []; }
@@ -40,6 +41,7 @@ function listProjects() {
       folder: n,
       name: meta.name || n,
       owner: meta.owner || null,
+      hidden: !!meta.hidden,
       recordings,
       created: meta.created || null,
       instructions: plan && Array.isArray(plan.instructions) ? plan.instructions.length : 0
@@ -229,7 +231,27 @@ ipcMain.handle('crew:send', async (e, text) => {
   return crewCall('/send', { text: String(text || '') }, pass);
 });
 
-ipcMain.handle('projects:list', () => listProjects());
+ipcMain.handle('projects:list', (e, showHidden) => listProjects(!!showHidden));
+// Remove a project: hide it (files stay where they are) or send the whole folder to the Recycle Bin. Always asks first.
+ipcMain.handle('projects:remove', async (e, folder) => {
+  const s = readSettings(); const name = path.basename(String(folder || '')); const dir = path.join(s.projectsDir, name);
+  const metaFile = path.join(dir, 'project.json'); const meta = readJson(metaFile); if (!name || !meta) return { ok: false, error: 'That project could not be found.' };
+  if (copying || packing) return { ok: false, error: 'Something is still being copied. Wait for it to finish.' };
+  let bytes = 0; const add = (d) => { let l = []; try { l = fs.readdirSync(d, { withFileTypes: true }); } catch (err) { return; } l.forEach((x) => { const p = path.join(d, x.name); if (x.isDirectory()) add(p); else { try { bytes += fs.statSync(p).size; } catch (err) { /* skip */ } } }); }; add(dir);
+  const pick = await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender), { type: 'warning', title: 'Remove project', message: 'Remove "' + (meta.name || name) + '"?',
+    detail: 'Hide it: it disappears from BiT Hub, but every file stays on this PC (' + gb(bytes) + '). You can bring it back with "Show hidden projects".\n\nDelete everything: the whole project folder, including the recording, the transcript and every video made, goes to the Recycle Bin.',
+    buttons: ['Hide it, keep the files', 'Delete everything', 'Cancel'], defaultId: 2, cancelId: 2 });
+  if (pick.response === 2) return { ok: false, cancelled: true };
+  if (pick.response === 0) { meta.hidden = true; meta.hiddenBy = s.user || null; fs.writeFileSync(metaFile, JSON.stringify(meta, null, 2)); }
+  else {
+    const sure = await dialog.showMessageBox(BrowserWindow.fromWebContents(e.sender), { type: 'warning', title: 'Delete everything', message: 'Are you sure? This sends ' + gb(bytes) + ' to the Recycle Bin.', detail: 'Project: ' + (meta.name || name) + '\nIt can be restored from the Recycle Bin until the bin is emptied.', buttons: ['Yes, delete it', 'Cancel'], defaultId: 1, cancelId: 1 });
+    if (sure.response !== 0) return { ok: false, cancelled: true };
+    try { await shell.trashItem(dir); } catch (err) { return { ok: false, error: 'The project could not be moved to the Recycle Bin. Close any tool or file that is using it and try again.' }; }
+  }
+  if (s.currentProject === name) { s.currentProject = null; writeSettings(s); BrowserWindow.getAllWindows().forEach((w) => { if (!w.isDestroyed()) w.webContents.send('project:changed', null); }); }
+  return { ok: true, hidden: pick.response === 0 };
+});
+ipcMain.handle('projects:unhide', (e, folder) => { const f = path.join(readSettings().projectsDir, path.basename(String(folder || '')), 'project.json'); const meta = readJson(f); if (!meta) return { ok: false }; delete meta.hidden; delete meta.hiddenBy; fs.writeFileSync(f, JSON.stringify(meta, null, 2)); return { ok: true }; });
 ipcMain.handle('projects:create', (e, name) => createProject(name));
 ipcMain.handle('projects:open', (e, folder) => {
   const dir = path.join(readSettings().projectsDir, path.basename(String(folder)));

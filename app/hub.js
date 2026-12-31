@@ -24,8 +24,9 @@
   $('user').addEventListener('change', async (e) => { if (e.target.value) await window.hub.setUser(e.target.value); loadInfo(); });
   $('changeDir').addEventListener('click', async () => { const r = await window.hub.chooseProjectsDir(); if (r.ok) { loadInfo(); loadProjects(); } });
 
+  let showHidden = false;
   async function loadProjects() {
-    const list = await window.hub.listProjects();
+    const list = await window.hub.listProjects(showHidden);
     const current = await window.hub.currentProject();
     const box = $('projectList');
     box.innerHTML = '';
@@ -55,6 +56,8 @@
         loadProjects();
       });
       td.appendChild(sh); td.appendChild(document.createTextNode(' '));
+      if (p.hidden) { tr.classList.add('hiddenproj'); const un = el('button', 'ghost', 'Bring back'); un.addEventListener('click', async () => { await window.hub.unhideProject(p.folder); loadProjects(); }); td.appendChild(un); td.appendChild(document.createTextNode(' ')); }
+      else { const rm = el('button', 'ghost danger', 'Remove'); rm.title = 'Hide this project, or delete it. You will be asked which.'; rm.addEventListener('click', async () => { const r = await window.hub.removeProject(p.folder); if (!r.ok && !r.cancelled) $('newMsg').textContent = r.error; else if (r.ok) $('newMsg').textContent = r.hidden ? 'Hidden. Its files are still on this PC.' : 'Sent to the Recycle Bin.'; loadProjects(); }); td.appendChild(rm); td.appendChild(document.createTextNode(' ')); }
       const b = el('button', 'ghost', 'Open folder');
       b.addEventListener('click', () => window.hub.openProject(p.folder));
       td.appendChild(b); tr.appendChild(td);
@@ -64,6 +67,7 @@
       table.appendChild(tr);
     });
     box.appendChild(table);
+    const tg = el('button', 'link showhidden', showHidden ? 'Stop showing hidden projects' : 'Show hidden projects'); tg.addEventListener('click', () => { showHidden = !showHidden; loadProjects(); }); box.appendChild(tg);
   }
   let copyCell = null, copyVerb = 'Copying';
   async function openShared(file) {

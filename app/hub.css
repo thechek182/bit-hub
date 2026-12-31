@@ -143,3 +143,7 @@ tr.drop td { background: rgba(120,255,160,.08); }
 tr.current td { background: rgba(61,255,98,.06); } tr.current .pickproj { color: var(--phos); }
 .curtag { display: block; font: 600 10px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--phos-dim); margin-top: 3px; }
 .projhint { color: var(--mute); font-size: 13px; margin: -8px 0 12px; }
+
+button.danger { color: #ff8b95; border-color: rgba(255,93,108,.5); }
+tr.hiddenproj td { opacity: .55; }
+.showhidden { display: inline-block; margin-top: 12px; }

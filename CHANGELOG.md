@@ -1,5 +1,11 @@
 # BiT Hub changelog
 
+## 0.15.0 - 2026-12-31
+- Remove a project. Each project has a "Remove" button. It asks whether to hide it (files stay on the PC, and "Show hidden projects" brings it back) or delete everything (the folder goes to the Recycle Bin, after a second "are you sure").
+- Cutter 0.4.0: collapse and expand scenes (one at a time, or all at once) to move between them quickly.
+- Cutter: threads. Follow one thing through the whole recording, such as every "Stone Cold" moment, or every time something outside the game is mentioned (another game, a film, a celebrity). Threads are specific to each recording.
+- AI Handbook version 3: adds threads.
+
 ## 0.14.1 - 2026-12-31
 - Scene tags. Each scene in the scene log can say what it is for in an edit: Explains the game, Story, Sets up a joke, Key moment, Funny imagery, Travel. Cutter 0.3.0 shows them on each scene heading and can show only the scenes with one tag. The longer "what is on screen" text is now tucked behind a click.
 - Mumble 0.16.1: fixing a word in the word check now fixes the same word everywhere in that line ("he's candled, we're fully candled").

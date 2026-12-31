@@ -1,6 +1,6 @@
 # BiT Hub AI Handbook
 
-Version 2, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
+Version 3, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
 
 ## What this is
 
@@ -37,6 +37,7 @@ A project is one folder: `Videos\BiT Hub\<Project name>\`
 | `layers\screen-words.json` | Words read off the screen | **You** |
 | `layers\scenes.json` | The scene log | **You** |
 | `layers\questions.json` | Open questions from the tools, and the answers | BiT Sense writes the questions, **you** answer |
+| `layers\threads.json` | Running threads and outside references | **You** |
 | `layers\look-requests.json` | Moments you want closer stills of | **You** |
 | `plan.json` | The edit plan (kept parts, must-keeps) | Cutter and Mumble. Leave it alone unless asked |
 
@@ -88,6 +89,21 @@ Each scene can also carry `tags`: what the scene is *for* in an edit. A scene ca
 
 Tags are a first guess for a person to correct. Say what you based each one on if asked.
 Use `unclear` honestly, then ask for a closer look.
+
+### Threads: `layers\threads.json`
+
+Things that come up again and again in this recording, so an editor can follow one from start to finish. Two kinds:
+
+- `game`: something particular to this game or this session. A character they named, a boss, a running bit, a phrase they keep repeating.
+- `reference`: a mention of something outside the game. Another game, a film, a celebrity, a current event, politics. These can be the start of a discussion or a section.
+
+```json
+{ "formatVersion": 1, "layer": "threads", "addedBy": "claude",
+  "threads": [ { "name": "Stone Cold", "kind": "game", "words": ["stone cold", "stone"], "note": "What they call the statue enemy" },
+               { "name": "Resident Evil", "kind": "reference", "words": ["resident evil"] } ] }
+```
+
+`words` are lower-case phrases as Mumble wrote them. Cutter shows every line containing one. Read the transcript to find them; do not invent a thread nobody mentioned.
 
 ### 3. Closer looks: `layers\look-requests.json`
 

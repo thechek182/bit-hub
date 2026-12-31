@@ -46,3 +46,10 @@
 .tagchip { display: inline-block; font: 600 10px var(--mono); letter-spacing: .5px; text-transform: uppercase; padding: 2px 7px; margin: 0 5px 3px 0; border-radius: 10px; border: 1px solid var(--phos-dim); color: var(--phos); }
 .ct-scene .more { font-size: 12px; margin-left: 0; display: inline-block; margin-top: 3px; }
 .ct-tagfilter .hint { margin-left: 0; margin-right: 6px; color: var(--mute); font-size: 12px; }
+
+.ct-scene { grid-template-columns: 22px 56px 1fr auto; }
+.ct-scene .fold { all: unset; cursor: pointer; width: 18px; height: 18px; text-align: center; color: var(--mute); font: 14px var(--mono); }
+.ct-scene .fold::before { content: "v"; } .ct-scene.shut .fold::before { content: ">"; }
+.ct-scene .fold:hover { color: var(--phos); }
+.ct-line.thread .txt { color: #ffd76a; }
+.chip.thr-reference { border-color: rgba(111,211,255,.5); color: #6fd3ff; } .chip.thr-reference.on { background: #6fd3ff; color: #06100a; }

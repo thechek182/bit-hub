@@ -14,7 +14,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
   ipcMain.handle('sense:projects', () => {
     const dir = readSettings().projectsDir; const out = []; let names = [];
     try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { return out; }
-    for (const n of names) { const meta = readJson(path.join(dir, n, 'project.json')); if (meta) out.push({ folder: n, name: meta.name || n }); }
+    for (const n of names) { const meta = readJson(path.join(dir, n, 'project.json')); if (meta && !meta.hidden) out.push({ folder: n, name: meta.name || n }); }
     return out;
   });
   // The question list: everything the three tools were unsure of, in one place, with the answers recorded against it.

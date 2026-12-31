@@ -3,7 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.3.0';
+const TOOL_VERSION = '0.4.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -18,7 +18,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const dir = readSettings().projectsDir; const out = []; let names = [];
     try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { return out; }
     for (const n of names) {
-      const meta = readJson(path.join(dir, n, 'project.json')); if (!meta) continue;
+      const meta = readJson(path.join(dir, n, 'project.json')); if (!meta || meta.hidden) continue;
       const plan = readJson(planFile(n)) || {};
       out.push({ folder: n, name: meta.name || n, hasRecording: recordings(n).length > 0, sections: (plan.instructions || []).filter((i) => i.type === 'section').length });
     }
@@ -33,12 +33,14 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const plan = readJson(planFile(folder)) || { formatVersion: 1, instructions: [] };
     const listener = readJson(path.join(projectDir(folder), 'layers', 'listener.json'));
     const scenes = readJson(path.join(projectDir(folder), 'layers', 'scenes.json'));
+    const threads = readJson(path.join(projectDir(folder), 'layers', 'threads.json'));
     return {
       ok: true, mediaUrl: pathToFileURL(media).href, file, isVideo: !['.wav', '.mp3', '.m4a', '.flac'].includes(path.extname(media).toLowerCase()),
       sections: (plan.instructions || []).filter((i) => i.type === 'section').map((i) => ({ start: i.start, end: i.end, by: i.decided_by })),
       keeps: (plan.instructions || []).filter((i) => i.type === 'keep' && i.locked).map((i) => ({ start: i.start, end: i.end, segment: i.segment })),
       lines: t && Array.isArray(t.segments) ? t.segments.filter((s) => s.kind === 'speech' || s.kind === 'laugh' || s.kind === 'reaction').map((s) => ({ id: s.id, start: s.start, end: s.end, speaker: s.speaker, kind: s.kind, text: s.text })) : null,
       scenes: scenes && Array.isArray(scenes.scenes) ? scenes.scenes.map((x) => ({ start: x.start, end: x.end, kind: x.kind, title: x.title, onScreen: x.onScreen, tags: Array.isArray(x.tags) ? x.tags : [] })) : null, scenesFrom: scenes ? scenes.addedBy : null,
+      threads: threads && Array.isArray(threads.threads) ? threads.threads.map((x) => ({ name: x.name, kind: x.kind || 'game', words: (x.words || []).map((w) => String(w).toLowerCase()) })).filter((x) => x.name && x.words.length) : [],
       deadAir: listener && Array.isArray(listener.events) ? listener.events.filter((x) => x.type === 'deadair').map((x) => ({ start: x.start, end: x.end })) : null
     };
   });

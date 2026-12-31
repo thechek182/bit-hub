@@ -194,7 +194,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     let names = [];
     try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch (e) { return out; }
     for (const n of names) {
-      const meta = readJson(path.join(dir, n, 'project.json')); if (!meta) continue;
+      const meta = readJson(path.join(dir, n, 'project.json')); if (!meta || meta.hidden) continue;
       let files = [];
       try { files = fs.readdirSync(path.join(dir, n, 'source')).filter((f) => MEDIA.includes(path.extname(f).toLowerCase())); } catch (e) { files = []; }
       out.push({ folder: n, name: meta.name || n, recordings: files, hasTranscript: fs.existsSync(path.join(dir, n, 'layers', 'transcript.json')) });
