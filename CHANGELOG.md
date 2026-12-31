@@ -1,5 +1,13 @@
 # BiT Hub changelog
 
+## 0.5.4 - 2026-12-30
+- Mumble 0.6.0. "To check" was far too high. Measured on the Ultimate Drummer session and fixed.
+- Best quality is now the default on a PC with a graphics card. On that session Best left 136 words to check where Fast left 858.
+- "To check" now counts only what is worth checking: words in real speech that the model was properly unsure of. Laughs, sung noises ("du du du") and filler words never count. The first word after a pause is held to a lower bar, because it always scores low even when it is right.
+- Phrases that speech software is known to invent, such as "Thanks for watching!", are flagged wherever they appear.
+- A transcript made on Fast on a PC with a graphics card now says so and suggests Best.
+- Mumble now records how sure it was about every word you correct, so the bar can be tuned from your own corrections later.
+
 ## 0.5.3 - 2026-12-30
 - Mumble 0.5.0. A rebuilt listening engine, after Trevor found "holy no" on a line where only "holy" was said.
 - Each stretch of talking is now transcribed on its own, so a word can no longer be attached to the wrong moment.

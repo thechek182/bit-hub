@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.5.0';
+const TOOL_VERSION = '0.6.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -283,7 +283,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
       const step = (t1 - t0) / (j1 - j0);
       for (let j = j0; j < j1; j++) {
         const w = { w: tokens[j], start: +(t0 + step * (j - j0)).toFixed(2), end: +(t0 + step * (j - j0 + 1)).toFixed(2), p: 1, by: user };
-        if (i1 - i0 === 1 && j1 - j0 === 1) { w.was = old[i0].was || old[i0].w; if (a[i0] && b[j] && a[i0] !== b[j]) learned.push({ wrong: a[i0], right: trimPunct(tokens[j]) }); }
+        if (i1 - i0 === 1 && j1 - j0 === 1) { w.was = old[i0].was || old[i0].w; w.p0 = old[i0].p0 != null ? old[i0].p0 : old[i0].p; if (a[i0] && b[j] && a[i0] !== b[j]) learned.push({ wrong: a[i0], right: trimPunct(tokens[j]) }); }
         out.push(w);
       }
     };
@@ -291,7 +291,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     while (i < n && j < m) {
       if (a[i] && a[i] === b[j]) {
         block(bi, i, bj, j);
-        const w = Object.assign({}, old[i], { w: tokens[j], p: 1 }); delete w.auto; delete w.quiet;
+        const w = Object.assign({}, old[i], { w: tokens[j], p: 1 }); if (w.p0 == null) w.p0 = old[i].p; delete w.auto; delete w.quiet; delete w.phantom;
         if (old[i].w !== tokens[j]) { w.by = user; if (!w.was) w.was = old[i].w; }
         out.push(w); i++; j++; bi = i; bj = j;
       } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
@@ -306,7 +306,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     t.segments.forEach((seg) => {
       if (seg.id === skipId) return; let hit = false;
       seg.words.forEach((w) => {
-        if (w.by || (w.p >= 0.5 && !w.quiet)) return; const k = bare(w.w);
+        if (w.by || (w.p >= 0.3 && !w.quiet)) return; const k = bare(w.w);
         if (!map[k]) return;
         const lead = /^[^A-Za-z0-9']*/.exec(w.w)[0]; const tail = /[^A-Za-z0-9']*$/.exec(w.w)[0];
         w.was = w.w; w.w = lead + map[k] + tail; w.auto = true; w.p = 0.9; hit = true;
@@ -354,12 +354,14 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const seg = t.segments.find((x) => x.id === segId); if (!seg) return { ok: false, error: 'That line is gone.' };
     const v = loadVocab(); let changed = false;
     seg.words.forEach((w) => {
-      if (w.quiet) { delete w.quiet; w.p = 1; }
-      if (w.p < 0.5) {
+      if (w.p0 == null) w.p0 = w.p;
+      if (w.quiet || w.phantom) { delete w.quiet; delete w.phantom; w.p = 1; }
+      if (w.p < 0.3) {
         const k = bare(w.w);
         if (k.length > 3 && !['okay', 'yeah', 'whoa', 'yeah'].includes(k)) { const hit = v.known.find((x) => x.word === k); if (hit) hit.count++; else v.known.push({ word: k, as: trimPunct(w.w), by: s.user, count: 1 }); changed = true; }
         w.p = 1;
       }
+      w.p = 1;
     });
     seg.checked = s.user;
     writeJson(file, t); if (changed) writeJson(vocabFile(), v);

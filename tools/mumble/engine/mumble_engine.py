@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.4.0"
+ENGINE_VERSION = "0.5.0"
 SR = 16000
 
 
@@ -199,14 +199,31 @@ def bare(w):
     return re.sub(r"[^a-z']", "", w.lower())
 
 
+NOISY = re.compile(r"^(?:(ha|he|ho|hee|heh)+h?|o+h+|a+h+|u+h+|e+w+|m+|h+m+|w+o+a*h*|y+e+a+h*|n+o+|a+w+|o+o+h*|u+g+h+|d[uo]+|la+|na+|da+|bo+m+|ba+m+)$")
+LAUGHY = re.compile(r"^(ha|he|ho|hee|heh)+h?$")
+# Phrases speech models are known to invent when they hear noise or silence.
+PHANTOM = re.compile(r"(thanks? (you )?for watching|see you (in the )?next (time|video|one)|(please )?(like and )?subscribe|thank you for listening)[.!]*$", re.I)
+
+
+def flag_phantoms(words):
+    text = " ".join(w["w"] for w in words)
+    m = PHANTOM.search(text)
+    if not m:
+        return 0
+    n = len(m.group(0).split())
+    for w in words[-n:]:
+        w["phantom"] = True
+    return n
+
+
 def kind_of(words):
     toks = [bare(w["w"]) for w in words]
     toks = [t for t in toks if t]
     if not toks:
         return "sound"
-    if all(t in LAUGH for t in toks):
+    if all(t in LAUGH or LAUGHY.match(t) for t in toks):
         return "laugh"
-    if len(toks) <= 4 and all(t in FILLER for t in toks):
+    if len(toks) <= 4 and all(t in FILLER or NOISY.match(t) for t in toks):
         return "reaction"
     run = best = 1
     for i in range(1, len(toks)):
@@ -411,6 +428,7 @@ def cmd_transcribe(a):
         quiet = tighten(words, db, gate, t0)
         fixed = apply_corrections(words, corrections) if corrections else 0
         for ws in split_lines(words):
+            flag_phantoms(ws)
             lines.append({"speaker": who, "track": idx, "start": ws[0]["start"], "end": ws[-1]["end"],
                           "kind": kind_of(ws), "text": " ".join(w["w"] for w in ws), "words": ws})
         say("trackDone", track=idx, who=who, words=len(words), autoFixed=fixed, quiet=quiet, clips=len(clips))
@@ -439,7 +457,16 @@ def cmd_transcribe(a):
         json.dump(out, f, ensure_ascii=False)
     os.replace(tmp, a.out)
     all_words = [w for s in lines for w in s["words"]]
-    unsure = sum(1 for w in all_words if w["p"] < 0.5 or w.get("quiet"))
+    unsure = 0
+    for s in lines:
+        if s["kind"] != "speech":
+            continue
+        for i, w in enumerate(s["words"]):
+            b = bare(w["w"])
+            if not b or b in FILLER or NOISY.match(b):
+                continue
+            if w.get("phantom") or w["p"] < (0.15 if i == 0 else 0.3) or (w.get("quiet") and w["p"] < 0.9):
+                unsure += 1
     say("done", out=a.out, lines=len(lines), words=len(all_words), unsure=unsure,
         seconds=round(time.time() - t_begin), device=device)
 

@@ -12,7 +12,7 @@
   function note(text) { $('mmNote').textContent = text || ''; }
 
   async function refresh() {
-    const st = await api.status();
+    const st = await api.status(); S.engine = st.engine;
     $('mmVersion').textContent = 'v' + st.version + (st.engine ? (st.engine.gpuCount > 0 ? ' - graphics card' : ' - processor') : '');
     S.projects = await api.projects();
     const sel = $('mmProject'); const keep = S.folder; sel.innerHTML = '';
@@ -90,7 +90,8 @@
     card.appendChild(table);
     const opts = el('div', 'mm-opts');
     const q = el('div'); q.appendChild(el('label', null, 'Quality')); const qs = el('select');
-    [['fast', 'Fast'], ['best', 'Best (slower)']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; qs.appendChild(o); }); q.appendChild(qs); opts.appendChild(q);
+    const gpu = !!(S.engine && S.engine.gpuCount > 0);
+    [['best', gpu ? 'Best (recommended)' : 'Best (slow on this PC)'], ['fast', gpu ? 'Fast (many more mistakes)' : 'Fast (recommended)']].forEach(([v, t]) => { const o = el('option', null, t); o.value = v; qs.appendChild(o); }); qs.value = gpu ? 'best' : 'fast'; q.appendChild(qs); opts.appendChild(q);
     const v = el('div'); v.appendChild(el('label', null, 'Words it should know (game name, in-jokes), separated by commas')); const vi = el('input'); vi.type = 'text'; vi.maxLength = 400; v.appendChild(vi); opts.appendChild(v);
     const go = el('button', null, 'Transcribe'); opts.appendChild(go);
     card.appendChild(opts);
@@ -135,7 +136,7 @@
   // ---- the transcript ----
   function stats() {
     const segs = S.data.segments; let words = 0, unsure = 0;
-    segs.forEach((s) => s.words.forEach((w) => { words++; if (needsCheck(w)) unsure++; }));
+    segs.forEach((s) => s.words.forEach((w, i) => { words++; if (needsCheck(w, s, i)) unsure++; }));
     return { lines: segs.length, words, unsure, kept: Object.keys(S.kept).length };
   }
   function drawStats() {
@@ -147,9 +148,22 @@
     'okay', 'ok', 'yeah', 'yep', 'yup', 'yes', 'no', 'nope', 'nah', 'whoa', 'woah', 'wow', 'hey', 'yo', 'ha', 'haha', 'heh', 'geez', 'jeez', 'gosh', 'damn', 'dang',
     'oops', 'whoops', 'ow', 'ouch', 'boom', 'bam', 'yikes', 'welp', 'well', 'so', 'like', 'right', 'alright', 'what']);
   const bare = (w) => w.toLowerCase().replace(/[^a-z0-9']/g, '');
-  const isFiller = (w) => FILLER.has(bare(w.w));
-  const needsCheck = (w) => (w.p < 0.5 || w.quiet) && !isFiller(w);
-  const lineNeedsCheck = (seg) => seg.words.some(needsCheck);
+  // Drawn-out noises ("hahaha", "ooooh", "du du du") in any spelling.
+  const NOISY = /^(?:(ha|he|ho|hee|heh)+h?|o+h+|a+h+|u+h+|e+w+|m+|h+m+|w+o+a*h*|y+e+a+h*|n+o+|a+w+|o+o+h*|u+g+h+|d[uo]+|la+|na+|da+|bo+m+|ba+m+)$/;
+  const isFiller = (w) => { const b = bare(w.w); return b === '' || FILLER.has(b) || NOISY.test(b); };
+  // What counts as "needs a check". Tuned on the Ultimate Drummer session:
+  // - only real speech lines count, never laughs, sounds or filler words
+  // - the model's confidence has to be properly low (under 30%), and lower still for the first word of a line,
+  //   because the first word after a pause always scores low even when it is right
+  // - a word with no sound near it counts unless the model was very sure
+  // - a phrase speech models are known to invent always counts
+  const needsCheck = (w, seg, i) => {
+    if (w.by || !seg || seg.kind !== 'speech' || isFiller(w)) return false;
+    if (w.phantom) return true;
+    if (w.p < (i === 0 ? 0.15 : 0.3)) return true;
+    return !!(w.quiet && w.p < 0.9);
+  };
+  const lineNeedsCheck = (seg) => seg.words.some((w, i) => needsCheck(w, seg, i));
   const isReaction = (seg) => seg.kind === 'reaction' || (seg.kind === 'speech' && seg.words.length > 0 && seg.words.length <= 4 && seg.words.every(isFiller));
 
   function fillWords(row, seg) {
@@ -159,9 +173,9 @@
     if (kind) txt.appendChild(el('span', 'tag2', kind));
     if (seg.overlap) txt.appendChild(el('span', 'tag2', 'talking over'));
     seg.words.forEach((w, i) => {
-      const soft = w.p < 0.5 && isFiller(w);
-      const sp = el('span', 'w' + (needsCheck(w) ? ' unsure' : '') + (soft ? ' soft' : '') + (w.by ? ' fixed' : '') + (w.auto ? ' auto' : ''), w.w);
-      sp.title = w.by ? 'Changed by ' + cap(w.by) + (w.was ? ' (was "' + w.was + '")' : '') : (w.auto ? 'Corrected automatically from an earlier fix (was "' + w.was + '")' : (w.quiet && !isFiller(w) ? 'There is no sound at this point on ' + cap(seg.speaker) + '\'s track. This word may not have been said.' : needsCheck(w) ? 'Mumble is not sure about this word.' : (soft ? 'Unclear, but it is just a filler word.' : '')));
+      const soft = w.p < 0.3 && isFiller(w); const chk = needsCheck(w, seg, i);
+      const sp = el('span', 'w' + (chk ? ' unsure' : '') + (soft ? ' soft' : '') + (w.by ? ' fixed' : '') + (w.auto ? ' auto' : ''), w.w);
+      sp.title = w.by ? 'Changed by ' + cap(w.by) + (w.was ? ' (was "' + w.was + '")' : '') : (w.auto ? 'Corrected automatically from an earlier fix (was "' + w.was + '")' : (chk && w.phantom ? 'Speech software is known to invent this phrase when it hears noise. It was probably not said.' : chk && w.quiet ? 'There is no sound at this point on ' + cap(seg.speaker) + '\'s track. This word may not have been said.' : chk ? 'Mumble is not sure about this word.' : (soft ? 'Unclear, but it is just a filler word.' : '')));
       sp.dataset.i = i;
       txt.appendChild(sp); txt.appendChild(document.createTextNode(' '));
     });
@@ -271,6 +285,7 @@
     const st = el('div', 'mm-stats'); st.id = 'mmStats'; left.appendChild(st);
     const who = Object.keys(S.data.speakers).map((k) => cap(S.data.speakers[k]) + ' on track ' + (Number(k) + 1)).join(', ');
     left.appendChild(el('div', 'mm-legend', who + '. ' + (S.data.device === 'cuda' ? 'Graphics card' : 'Processor') + ', ' + (S.data.model === 'small.en' ? 'Fast' : 'Best') + ' quality. Underlined words are ones Mumble was unsure of. Click a line to edit it. Click a time to hear just that line, with only that person\'s voice. Use the play button under the video to keep playing.'));
+    if (S.data.model === 'small.en' && S.data.device === 'cuda') left.appendChild(el('div', 'msg', 'This was transcribed on Fast. On this PC, Best gets several times fewer words wrong. Use "Transcribe again" and choose Best.'));
     const actions = el('div', 'mm-bar');
     const again = el('button', 'ghost', 'Transcribe again'); const srt = el('button', 'ghost', 'Export subtitles'); const txt = el('button', 'ghost', 'Export script');
     actions.appendChild(again); actions.appendChild(srt); actions.appendChild(txt); left.appendChild(actions);
