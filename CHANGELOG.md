@@ -1,5 +1,8 @@
 # BiT Hub changelog
 
+## 0.6.4 - 2026-12-30
+- Trevor's development copy has a small Publish button under the version number. It shows what version everyone has, asks once, then builds and sends the new version. Installed copies do not have it.
+
 ## 0.6.3 - 2026-12-30
 - Mumble 0.10.0, tuned from Trevor's first word check (166 answers, 165 of them "that is right").
 - Mic bleed: when one person's voice leaks into the other's mic, Mumble now spots it (the other mic is much louder at that moment and the same word is on the other track) and marks it as mic bleed. Bleed is dimmed, never counted and left out of exports. A "Mic bleed" filter shows it.

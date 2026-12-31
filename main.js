@@ -63,7 +63,7 @@ function createProject(rawName) {
 
 ipcMain.handle('hub:info', () => {
   const s = readSettings();
-  return { version: app.getVersion(), projectsDir: s.projectsDir, user: s.user, people: PEOPLE };
+  return { version: app.getVersion(), projectsDir: s.projectsDir, user: s.user, people: PEOPLE, dev: !app.isPackaged };
 });
 ipcMain.handle('hub:setUser', async (e, user) => {
   if (!PEOPLE.includes(user)) return { ok: false };
@@ -108,6 +108,48 @@ ipcMain.handle('hub:checkUpdate', async (e, fresh) => {
   if (fresh && upd.state === 'idle') { try { await autoUpdater.checkForUpdates(); } catch (err) { /* reported through the error event */ } }
   const available = upd.available || current;
   return { current, available, newer: newer(available, current), state: upd.state, error: upd.error };
+});
+// Publish button. Only exists in the development copy (run from the folder), never in an installed copy.
+let publishing = false;
+async function publishedVersion() {
+  try {
+    const url = readJson(path.join(__dirname, 'package.json')).build.publish[0].url.replace(/\/$/, '');
+    const res = await fetch(url + '/latest.yml', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const m = (await res.text()).match(/^version:\s*(\S+)/m);
+    return m ? m[1] : null;
+  } catch (e) { return null; }
+}
+ipcMain.handle('hub:published', async () => (app.isPackaged ? null : { published: await publishedVersion(), onDisk: (readJson(path.join(__dirname, 'package.json')) || {}).version, busy: publishing }));
+ipcMain.handle('hub:publish', async (e) => {
+  if (app.isPackaged) return { ok: false, error: 'Only the development copy can publish.' };
+  if (publishing) return { ok: false, error: 'Already publishing.' };
+  const onDisk = (readJson(path.join(__dirname, 'package.json')) || {}).version;
+  const out = await publishedVersion();
+  if (out && !newer(onDisk, out)) return { ok: false, error: 'v' + out + ' is already published. There is nothing newer to send.' };
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const pick = await dialog.showMessageBox(win, { type: 'question', buttons: ['Publish v' + onDisk, 'Cancel'], defaultId: 1, cancelId: 1,
+    title: 'Publish BiT Hub', message: 'Send v' + onDisk + ' to everyone?',
+    detail: (out ? 'Everyone is on v' + out + ' now. ' : '') + 'Every installed copy will update to v' + onDisk + ' the next time it is opened. This takes a few minutes and cannot be taken back.' });
+  if (pick.response !== 0) return { ok: false, cancelled: true };
+  publishing = true;
+  const { spawn } = require('child_process');
+  const log = fs.createWriteStream(path.join(__dirname, 'publish.log'));
+  return await new Promise((resolve) => {
+    let last = '', stopped = '';
+    const child = spawn('node', ['scripts/publish.js'], { cwd: __dirname, shell: true, windowsHide: true });
+    const feed = (buf) => {
+      log.write(buf);
+      String(buf).split(/\r?\n/).forEach((line) => {
+        line = line.trim(); if (!line) return;
+        if (/^STOPPED:/.test(line)) stopped = line.replace(/^STOPPED:\s*/, '');
+        last = line; if (!e.sender.isDestroyed()) e.sender.send('hub:publishLog', line.slice(0, 120));
+      });
+    };
+    child.stdout.on('data', feed); child.stderr.on('data', feed);
+    child.on('error', (err) => { publishing = false; log.end(); resolve({ ok: false, error: 'Could not start the publish: ' + err.message }); });
+    child.on('close', (code) => { publishing = false; log.end(); resolve(code === 0 ? { ok: true, version: onDisk } : { ok: false, error: stopped || last || 'The publish stopped. See publish.log in the BiTHUB folder.' }); });
+  });
 });
 ipcMain.handle('hub:restart', () => {
   if (autoUpdater && upd.state === 'ready') autoUpdater.quitAndInstall(true, true);

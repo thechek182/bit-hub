@@ -125,3 +125,5 @@ body.toolwin::after { content: ""; position: fixed; inset: 0; pointer-events: no
 .tw-update { display: flex; align-items: center; gap: 12px; margin: -16px -22px 14px; padding: 10px 22px; background: rgba(61,255,98,.12); border-bottom: 1px solid var(--phos-dim); color: var(--ink); position: relative; z-index: 2; }
 .tw-update span:first-child { flex: 1; }
 .tw-update button { padding: 7px 14px; }
+
+.pub { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(139,149,143,.25); font-family: var(--sans); font-size: 11px; color: var(--mute); word-break: break-word; }

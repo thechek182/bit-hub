@@ -6,3 +6,4 @@ crew-passes.json
 crew/.wrangler/
 crew/.dev.vars
 __pycache__/
+publish.log

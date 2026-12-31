@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld('hub', {
   setUser: (u) => ipcRenderer.invoke('hub:setUser', u),
   checkUpdate: (fresh) => ipcRenderer.invoke('hub:checkUpdate', !!fresh),
   restart: () => ipcRenderer.invoke('hub:restart'),
+  published: () => ipcRenderer.invoke('hub:published'),
+  publish: () => ipcRenderer.invoke('hub:publish'),
+  onPublishLog: (fn) => ipcRenderer.on('hub:publishLog', (e, line) => fn(line)),
   chooseProjectsDir: () => ipcRenderer.invoke('hub:chooseProjectsDir'),
   mumble: {
     status: () => ipcRenderer.invoke('mumble:status'),

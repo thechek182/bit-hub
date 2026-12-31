@@ -108,6 +108,26 @@
       updTimer = setTimeout(() => { box.innerHTML = ''; }, 6000);
     }
   }
+  // Publish: development copy only.
+  async function drawPublish() {
+    const r = await window.hub.published();
+    if (!r) return;
+    $('pub').hidden = false;
+    if (r.busy) return;
+    const behind = !r.published || r.published !== r.onDisk;
+    $('pubState').textContent = r.published ? 'Everyone has v' + r.published : 'Could not read what is published';
+    $('pubGo').hidden = !behind;
+    $('pubGo').textContent = 'Publish v' + r.onDisk;
+  }
+  $('pubGo').addEventListener('click', async () => {
+    $('pubGo').hidden = true; $('pubState').textContent = 'Starting...';
+    const r = await window.hub.publish();
+    if (r.ok) { $('pubState').textContent = 'Published v' + r.version; setTimeout(drawPublish, 4000); }
+    else if (r.cancelled) drawPublish();
+    else { $('pubState').textContent = r.error; $('pubGo').hidden = false; }
+  });
+  window.hub.onPublishLog((line) => { $('pubState').textContent = line; });
+  drawPublish();
   $('check').addEventListener('click', () => checkUpdate(false));
   window.addEventListener('focus', () => checkUpdate(true));
   setTimeout(() => checkUpdate(true), 5000);
