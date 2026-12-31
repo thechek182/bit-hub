@@ -1,5 +1,12 @@
 # BiT Hub changelog
 
+## 0.6.1 - 2026-12-30
+- Mumble 0.8.0.
+- Word check now shows every place a word was heard, each with its own box. Change only the ones that are wrong, or put one fix in every box at once.
+- It learns from how you answer. Same answer every time for a person: applied by itself next time. Different answers in different places: Mumble stops guessing and asks about that word on every recording.
+- Every correction is written to a learning log in the projects folder (_mumble-learning), with what Mumble heard, what it should have been and how sure it was.
+- Mumble's settings (how doubtful a word must be, filler words, everyday words, what it tells the speech model) now live in one tuning file. Claude re-tunes that file from the learning log and it ships with the next update.
+
 ## 0.6.0 - 2026-12-30
 - Mumble 0.7.0. Checking now happens in stages, as Trevor asked.
 - Stage 1, transcribe. Stage 2, word check: Mumble asks about the doubtful longer words and likely names one at a time, with up to three places to listen. "That is right", or type what it should be, or skip. One answer fixes every place the word appears.

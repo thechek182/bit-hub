@@ -13,6 +13,7 @@
 
   async function refresh() {
     const st = await api.status(); S.engine = st.engine;
+    if (st.tuning) { if (st.tuning.fillers && st.tuning.fillers.length) FILLER = new Set(st.tuning.fillers); CHECK = Object.assign(CHECK, st.tuning.check); }
     $('mmVersion').textContent = 'v' + st.version + (st.engine ? (st.engine.gpuCount > 0 ? ' - graphics card' : ' - processor') : '');
     S.projects = await api.projects();
     const sel = $('mmProject'); const keep = S.folder || st.lastProject; sel.innerHTML = '';
@@ -145,9 +146,8 @@
     [['Lines', st.lines], ['Words', st.words], ['To check', st.unsure], ['Must-keep', st.kept]].forEach(([k, v]) => { const d = el('div', 'mm-stat'); d.appendChild(el('b', null, String(v))); d.appendChild(el('span', null, k)); box.appendChild(d); });
   }
   // Words like "ugh" or "okay" are often unclear to Mumble and never matter. They are not counted as needing a check.
-  const FILLER = new Set(['ugh', 'uh', 'um', 'umm', 'uhh', 'er', 'erm', 'oh', 'ooh', 'oof', 'ah', 'ahh', 'aw', 'aww', 'eh', 'ew', 'eww', 'hm', 'hmm', 'mm', 'mhm', 'huh',
-    'okay', 'ok', 'yeah', 'yep', 'yup', 'yes', 'no', 'nope', 'nah', 'whoa', 'woah', 'wow', 'hey', 'yo', 'ha', 'haha', 'heh', 'geez', 'jeez', 'gosh', 'damn', 'dang',
-    'oops', 'whoops', 'ow', 'ouch', 'boom', 'bam', 'yikes', 'welp', 'well', 'so', 'like', 'right', 'alright', 'what']);
+  let FILLER = new Set(['ugh', 'uh', 'um', 'oh', 'okay', 'yeah']);   // replaced by the tool's tuning file on start
+  let CHECK = { firstWordBelow: 0.15, otherWordsBelow: 0.3, quietUnlessAbove: 0.9 };
   const bare = (w) => w.toLowerCase().replace(/[^a-z0-9']/g, '');
   // Drawn-out noises ("hahaha", "ooooh", "du du du") in any spelling.
   const NOISY = /^(?:(ha|he|ho|hee|heh)+h?|o+h+|a+h+|u+h+|e+w+|m+|h+m+|w+o+a*h*|y+e+a+h*|n+o+|a+w+|o+o+h*|u+g+h+|d[uo]+|la+|na+|da+|bo+m+|ba+m+)$/;
@@ -161,8 +161,8 @@
   const needsCheck = (w, seg, i) => {
     if (w.by || !seg || seg.kind !== 'speech' || isFiller(w)) return false;
     if (w.phantom) return true;
-    if (w.p < (i === 0 ? 0.15 : 0.3)) return true;
-    return !!(w.quiet && w.p < 0.9);
+    if (w.p < (i === 0 ? CHECK.firstWordBelow : CHECK.otherWordsBelow)) return true;
+    return !!(w.quiet && w.p < CHECK.quietUnlessAbove);
   };
   const lineNeedsCheck = (seg) => seg.words.some((w, i) => needsCheck(w, seg, i));
   const isReaction = (seg) => seg.kind === 'reaction' || (seg.kind === 'speech' && seg.words.length > 0 && seg.words.length <= 4 && seg.words.every(isFiller));
@@ -273,14 +273,19 @@
     const m = await api.memory(); const parts = [];
     ['trevor', 'brandon', 'amanda'].forEach((p) => { const n = m.per[p].fixes + m.per[p].known; if (n) parts.push(cap(p) + ' ' + n); });
     const shared = m.per.all.fixes + m.per.all.known; if (shared) parts.push('everyone ' + shared);
-    let state = '';
-    if (syncResult) {
-      if (syncResult.ok) state = ' Shared with the crew.';
-      else if (syncResult.state === 'nopass') state = ' Saved on this PC only. Connect in the hub\'s Crew tab to share it.';
-      else if (syncResult.state === 'old-service') state = ' Saved on this PC only. The crew service needs updating before it can be shared.';
+    if (m.per.watch) parts.push(m.per.watch + ' it will always ask about');
+    if (syncResult) S.syncState = syncResult;
+    const sr = S.syncState; let state = '';
+    if (sr) {
+      if (sr.ok) state = ' Shared with the crew.';
+      else if (sr.state === 'nopass') state = ' Saved on this PC only. Connect in the hub\'s Crew tab to share it.';
+      else if (sr.state === 'old-service') state = ' Saved on this PC only. Run "Set up Crew" again to share it.';
       else state = ' Saved on this PC. It will be shared when the crew service can be reached.';
     }
-    box.textContent = (parts.length ? 'Learned so far: ' + parts.join(', ') + '.' : 'Nothing learned yet. Fixes you make are remembered for next time.') + state;
+    box.innerHTML = '';
+    box.appendChild(document.createTextNode((parts.length ? 'Learned so far: ' + parts.join(', ') + '.' : 'Nothing learned yet. Fixes you make are remembered for next time.') + state + ' '));
+    box.appendChild(document.createTextNode(m.logged + (m.logged === 1 ? ' correction' : ' corrections') + ' logged for tuning. '));
+    const open = el('button', 'link', 'Open the learning folder'); open.addEventListener('click', () => api.openLearning()); box.appendChild(open);
   }
 
   // ---- word check: a few questions about doubtful words, before going line by line ----
@@ -290,7 +295,7 @@
     const btn = $('mmWordBtn'); if (btn) { btn.textContent = 'Word check' + (words.length ? ' (' + words.length + ')' : ''); btn.disabled = !words.length; }
     return words;
   }
-  function showWordCheck(words, right, script, filters, auto) {
+  function showWordCheck(words, right, script, filters) {
     const old = right.querySelector('.mm-wc'); if (old) old.remove();
     if (!words.length) { script.hidden = false; filters.hidden = false; return; }
     script.hidden = true; filters.hidden = true;
@@ -305,35 +310,44 @@
       top.appendChild(el('span', 'hint', 'Word check: question ' + (at + 1) + ' of ' + words.length));
       const skipAll = el('button', 'link', 'Skip the rest and go to the transcript'); skipAll.addEventListener('click', done); top.appendChild(skipAll);
       panel.appendChild(top);
-      panel.appendChild(el('div', 'wc-q', w.name ? 'Is this a name Mumble should know?' : 'Did Mumble hear this word right?'));
+      panel.appendChild(el('div', 'wc-q', w.watched ? 'This word has needed different answers before' : (w.name ? 'Is this a name Mumble should know?' : 'Did Mumble hear this word right?')));
       panel.appendChild(el('div', 'wc-word', w.word));
       const who = Object.keys(w.speakers).map((k) => cap(k) + ' ' + w.speakers[k]).join(', ');
-      panel.appendChild(el('div', 'hint', 'Heard ' + w.count + (w.count === 1 ? ' time' : ' times') + ' (' + who + '). Listen to where it came up:'));
-      w.examples.forEach((x) => {
+      panel.appendChild(el('div', 'hint', 'Heard ' + w.count + (w.count === 1 ? ' time' : ' times') + ' (' + who + ').' + (w.watched && w.watched.length ? ' Before, it was sometimes "' + w.watched.join('", "') + '".' : '') + ' Each place has its own box. Leave a box alone if the word is right there.'));
+
+      // one change for every place at once
+      const bulk = el('div', 'wc-act');
+      const all = el('input'); all.type = 'text'; all.placeholder = 'Same fix for all of them...'; all.maxLength = 80;
+      const fill = el('button', 'ghost', 'Put in every box');
+      bulk.appendChild(all); bulk.appendChild(fill); panel.appendChild(bulk);
+
+      const list = el('div', 'wc-list'); const boxes = [];
+      w.places.forEach((x) => {
         const row = el('div', 'wc-ex');
         const play = el('button', 'ghost', 'Play'); play.addEventListener('click', () => playSpan(x.track, Math.max(x.lineStart, x.wordStart - 1.5), Math.min(x.lineEnd + 0.12, x.wordEnd + 1.2)));
         row.appendChild(play);
         row.appendChild(el('span', 'spk ' + x.speaker, cap(x.speaker)));
-        const t = el('span', 'wc-line'); t.appendChild(document.createTextNode((x.before ? '... ' + x.before + ' ' : ''))); t.appendChild(el('b', null, x.word)); t.appendChild(document.createTextNode(x.after ? ' ' + x.after + ' ...' : '')); row.appendChild(t);
-        panel.appendChild(row);
+        const t = el('span', 'wc-line'); t.appendChild(document.createTextNode(x.before ? '... ' + x.before + ' ' : ''));
+        const input = el('input'); input.type = 'text'; input.value = x.word; input.maxLength = 80; input.className = 'wc-in' + (x.unsure ? ' unsure' : ''); input.size = Math.max(6, x.word.length + 2);
+        input.addEventListener('input', () => input.classList.toggle('changed', input.value.trim() !== x.word));
+        t.appendChild(input); t.appendChild(document.createTextNode(x.after ? ' ' + x.after + ' ...' : '')); row.appendChild(t);
+        boxes.push({ x, input }); list.appendChild(row);
       });
+      panel.appendChild(list);
+      fill.addEventListener('click', () => { const v = all.value.trim(); if (!v) return; boxes.forEach((b) => { const lead = /^[^A-Za-z0-9']*/.exec(b.x.word)[0]; const tail = /[^A-Za-z0-9']*$/.exec(b.x.word)[0]; b.input.value = lead + v + tail; b.input.classList.add('changed'); }); });
+      all.addEventListener('keydown', (e) => { if (e.key === 'Enter') fill.click(); });
+
       const act = el('div', 'wc-act');
-      const yes = el('button', null, 'That is right');
-      const input = el('input'); input.type = 'text'; input.placeholder = 'It should be...'; input.maxLength = 80;
-      const fixB = el('button', 'ghost', 'Fix it everywhere'); const skip = el('button', 'ghost', 'Not sure, skip');
-      const msg = el('span', 'msg');
-      const answer = async (action) => {
-        const x = await api.wordAnswer({ folder: S.folder, key: w.key, action, to: input.value });
-        if (!x.ok) { msg.textContent = x.error; return; }
-        if (action === 'fix') fixed++; if (action === 'right') confirmed++;
-        at++; draw();
-      };
-      yes.addEventListener('click', () => answer('right')); fixB.addEventListener('click', () => answer('fix')); skip.addEventListener('click', () => answer('skip'));
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') answer('fix'); });
-      act.appendChild(yes); act.appendChild(input); act.appendChild(fixB); act.appendChild(skip); act.appendChild(msg);
+      const save = el('button', null, 'Save and next'); const skip = el('button', 'ghost', 'Not sure, skip'); const msg = el('span', 'msg');
+      save.addEventListener('click', async () => {
+        const r = await api.wordAnswer({ folder: S.folder, key: w.key, answers: boxes.map((b) => ({ segId: b.x.segId, index: b.x.index, to: b.input.value })) });
+        if (!r.ok) { msg.textContent = r.error; return; }
+        fixed += r.changed; confirmed += r.kept; at++; draw();
+      });
+      skip.addEventListener('click', async () => { await api.wordAnswer({ folder: S.folder, key: w.key, skip: true }); at++; draw(); });
+      act.appendChild(save); act.appendChild(skip); act.appendChild(msg);
       panel.appendChild(act);
-      panel.appendChild(el('div', 'hint', 'Your answer is applied to every place this word appears, and remembered for ' + (Object.keys(w.speakers).length > 1 ? 'everyone' : cap(Object.keys(w.speakers)[0])) + ' on future recordings.'));
-      if (auto && w.examples[0]) { /* the first example is not auto-played; the person presses Play */ }
+      panel.appendChild(el('div', 'hint', 'What Mumble learns from this: if every box for a person ends up the same, it applies that by itself next time. If the boxes differ, it will not guess. It will ask you about this word every time instead.'));
     };
     draw();
   }
@@ -413,7 +427,7 @@
     drawMemory(); api.sync().then(drawMemory);
     wordCheck(right, script, filters).then((words) => {
       wcb.onclick = async () => showWordCheck(await wordCheck(right, script, filters), right, script, filters);
-      if (words.length && !afterWordCheck && !(S.data.wordCheck && Object.keys(S.data.wordCheck.answered || {}).length)) showWordCheck(words, right, script, filters, true);
+      if (words.length && !afterWordCheck && !(S.data.wordCheck && Object.keys(S.data.wordCheck.answered || {}).length)) showWordCheck(words, right, script, filters);
     });
     if (player) {
       const starts = S.data.segments.map((s) => s.start); let last = [];

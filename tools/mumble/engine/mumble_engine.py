@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.6.0"
+ENGINE_VERSION = "0.7.0"
 SR = 16000
 
 
@@ -388,7 +388,9 @@ def cmd_transcribe(a):
     memory = {"fixes": {}, "known": {}}
     if a.memory and os.path.exists(a.memory):
         memory = json.load(open(a.memory, encoding="utf-8"))
-    base = "Okay, here we go. Two friends are playing a video game and talking over it. Whoa, what was that?"
+    base = memory.get("leadIn") or "Okay, here we go. Two friends are playing a video game and talking over it. Whoa, what was that?"
+    for f in memory.get("fillers", []):
+        FILLER.add(f)
 
     def prompt_for(who):
         words = []

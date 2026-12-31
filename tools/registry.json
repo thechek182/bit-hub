@@ -14,7 +14,7 @@
       "stage": "Understand the footage",
       "job": "Transcribes every voice, word by word. Learns how we talk.",
       "status": "ready",
-      "version": "0.7.0"
+      "version": "0.8.0"
     },
     {
       "id": "watcher",

@@ -74,3 +74,9 @@
 .wc-act { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 22px 0 12px; }
 .wc-act input { width: 240px; }
 #mmWordBtn:disabled { opacity: .45; cursor: default; }
+
+.wc-list { max-height: calc(100vh - 520px); min-height: 140px; overflow-y: auto; border-top: 1px solid var(--line); margin-top: 6px; }
+.wc-in { width: auto !important; display: inline-block; padding: 3px 7px !important; margin: 0 2px; font: inherit; border-color: var(--line); }
+.wc-in.unsure { border-color: var(--warn); }
+.wc-in.changed { border-color: var(--phos); color: var(--phos); }
+.wc-line { line-height: 2; }

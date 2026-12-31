@@ -87,7 +87,7 @@ export class Room extends DurableObject {
       for (const e of incoming) {
         if (!e || typeof e.id !== "string" || e.id.length > 120 || typeof e.at !== "number") continue;
         const body = JSON.stringify(e);
-        if (body.length > 600) continue;
+        if (body.length > 1200) continue;
         const have = this.sql.exec("SELECT at FROM vocab WHERE id = ?", e.id).toArray()[0];
         if (!have || e.at > have.at) this.sql.exec("INSERT INTO vocab (id, body, at, stored, sender) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body, at = excluded.at, stored = excluded.stored, sender = excluded.sender", e.id, body, e.at, now, user);
       }
