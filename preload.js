@@ -1,5 +1,5 @@
 // BiT Hub - the only bridge between the screens and the PC
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('hub', {
   info: () => ipcRenderer.invoke('hub:info'),
   setUser: (u) => ipcRenderer.invoke('hub:setUser', u),
@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('hub', {
     voices: (folder) => ipcRenderer.invoke('mumble:voices', folder),
     editLine: (o) => ipcRenderer.invoke('mumble:editLine', o),
     confirmLine: (o) => ipcRenderer.invoke('mumble:confirmLine', o),
+    noiseLine: (o) => ipcRenderer.invoke('mumble:noiseLine', o),
     wordCheck: (folder) => ipcRenderer.invoke('mumble:wordCheck', folder),
     wordAnswer: (o) => ipcRenderer.invoke('mumble:wordAnswer', o),
     sync: () => ipcRenderer.invoke('mumble:sync'),
@@ -42,6 +43,8 @@ contextBridge.exposeInMainWorld('hub', {
   listProjects: () => ipcRenderer.invoke('projects:list'),
   createProject: (name) => ipcRenderer.invoke('projects:create', name),
   openProject: (folder) => ipcRenderer.invoke('projects:open', folder),
+  addRecording: (folder, file) => ipcRenderer.invoke('projects:addRecording', folder, file ? webUtils.getPathForFile(file) : null),
+  onCopyProgress: (fn) => ipcRenderer.on('projects:copyProgress', (e, p) => fn(p)),
   openTool: (id) => ipcRenderer.invoke('tools:open', id),
   listTools: () => ipcRenderer.invoke('tools:list'),
   changelog: () => ipcRenderer.invoke('changelog:get')

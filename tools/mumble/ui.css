@@ -85,3 +85,10 @@
 .mm-line.bleed .txt { font-style: italic; }
 .mm-line .txt .w.bleedw { color: var(--mute); text-decoration: line-through; text-decoration-color: rgba(139,149,143,.5); }
 #mmSaved { color: var(--phos-dim); font: 600 10px var(--mono); letter-spacing: 1px; text-transform: uppercase; margin-top: 3px; }
+
+.mm-add h2 { margin: 0 0 8px; color: var(--ink, #e8efe9); }
+.mm-add button { margin-top: 16px; padding: 10px 22px; }
+.mm-add .hint { margin-top: 12px; min-height: 18px; }
+.mm-add.drop { border-color: var(--phos); background: rgba(120,255,160,.06); }
+
+.mm-line.noise .txt { opacity: .5; text-decoration: line-through; text-decoration-color: rgba(139,149,143,.5); }

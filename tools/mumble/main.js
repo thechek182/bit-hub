@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.10.0';
+const TOOL_VERSION = '0.11.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -533,6 +533,20 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   });
 
   // "This line is right as it is."
+  // "Just a noise": the speech model wrote words for a grunt, cough or game sound. The line stops being speech.
+  ipcMain.handle('mumble:noiseLine', (e, { folder, segId, undo }) => {
+    const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
+    const file = transcriptFile(folder); const t = readJson(file); if (!t) return { ok: false, error: 'No transcript.' };
+    const seg = t.segments.find((x) => x.id === segId); if (!seg) return { ok: false, error: 'That line is gone.' };
+    if (undo) { if (seg.wasKind) { seg.kind = seg.wasKind; delete seg.wasKind; delete seg.noiseBy; } }
+    else if (seg.kind !== 'sound') {
+      logEvent({ type: 'line-noise', project: folder, speaker: seg.speaker, line: seg.text.slice(0, 200), seconds: +(seg.end - seg.start).toFixed(2), words: seg.words.map((w) => ({ w: w.w, p: w.p0 != null ? w.p0 : w.p, d: +(w.end - w.start).toFixed(2) })) });
+      seg.wasKind = seg.kind; seg.kind = 'sound'; seg.noiseBy = s.user; seg.checked = s.user;
+    }
+    fs.writeFileSync(file, JSON.stringify(t));
+    return { ok: true, seg };
+  });
+
   ipcMain.handle('mumble:confirmLine', (e, { folder, segId }) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
     const file = transcriptFile(folder); const t = readJson(file); if (!t) return { ok: false, error: 'No transcript.' };

@@ -31,26 +31,45 @@
     if (!list.length) { box.appendChild(el('div', 'empty', 'No projects yet. Name a video above to start one.')); return; }
     const table = el('table');
     const head = el('tr');
-    ['Project', 'Owner', 'Created', 'Edit plan', ''].forEach(h => head.appendChild(el('th', null, h)));
+    ['Project', 'Recording', 'Owner', 'Created', ''].forEach(h => head.appendChild(el('th', null, h)));
     table.appendChild(head);
     list.forEach(p => {
-      const tr = el('tr');
+      const tr = el('tr'); tr.dataset.folder = p.folder;
       tr.appendChild(el('td', 'name', p.name));
+      const rec = el('td', 'rec');
+      if (p.recordings.length) { rec.textContent = p.recordings[0] + (p.recordings.length > 1 ? ' +' + (p.recordings.length - 1) + ' more' : ''); rec.title = p.recordings.join('\n'); }
+      else { const add = el('button', null, 'Add recording'); add.addEventListener('click', () => addRecording(p.folder, null, rec)); rec.appendChild(add); rec.appendChild(el('div', 'drophint', 'or drag the file onto this row')); }
+      tr.appendChild(rec);
       tr.appendChild(el('td', null, p.owner ? cap(p.owner) : 'Unknown'));
       tr.appendChild(el('td', null, p.created ? new Date(p.created).toLocaleDateString() : 'Unknown'));
-      tr.appendChild(el('td', null, p.instructions === 1 ? '1 instruction' : p.instructions + ' instructions'));
-      const td = el('td'); const b = el('button', 'ghost', 'Open folder');
+      const td = el('td');
+      if (p.recordings.length) { const more = el('button', 'ghost', 'Add another'); more.addEventListener('click', () => addRecording(p.folder, null, rec)); td.appendChild(more); td.appendChild(document.createTextNode(' ')); }
+      const b = el('button', 'ghost', 'Open folder');
       b.addEventListener('click', () => window.hub.openProject(p.folder));
       td.appendChild(b); tr.appendChild(td);
+      tr.addEventListener('dragover', (e) => { e.preventDefault(); tr.classList.add('drop'); });
+      tr.addEventListener('dragleave', () => tr.classList.remove('drop'));
+      tr.addEventListener('drop', (e) => { e.preventDefault(); tr.classList.remove('drop'); const f = e.dataTransfer.files[0]; if (f) addRecording(p.folder, f, rec); });
       table.appendChild(tr);
     });
     box.appendChild(table);
   }
+  let copyCell = null;
+  async function addRecording(folder, file, cell) {
+    copyCell = cell; cell.textContent = file ? 'Starting...' : '';
+    const r = await window.hub.addRecording(folder, file);
+    copyCell = null;
+    if (!r.ok && !r.cancelled) $('newMsg').textContent = r.error; else $('newMsg').textContent = '';
+    loadProjects();
+  }
+  window.hub.onCopyProgress((p) => { if (copyCell) copyCell.textContent = 'Copying... ' + Math.floor(100 * p.done / Math.max(1, p.size)) + '%'; });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => e.preventDefault());
   $('newProject').addEventListener('submit', async (e) => {
     e.preventDefault();
     const r = await window.hub.createProject($('newName').value);
     $('newMsg').textContent = r.ok ? '' : r.error;
-    if (r.ok) { $('newName').value = ''; loadProjects(); }
+    if (r.ok) { $('newName').value = ''; loadProjects(); $('newMsg').textContent = 'Project made. Now add its recording below.'; }
   });
 
   async function loadTools() {

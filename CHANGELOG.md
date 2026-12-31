@@ -1,5 +1,11 @@
 # BiT Hub changelog
 
+## 0.6.5 - 2026-12-30
+- Add recording. A new project now has an "Add recording" button on the Projects screen and inside Mumble. Choose the video, or drag it in, and the hub copies it into the project. Nobody needs to find the "source" folder any more.
+- The Projects screen shows which recording each project has.
+- Mumble 0.11.0: "Just a noise" button on every spoken line. Use it when Mumble wrote words for a grunt, a cough or a game sound. The line stops counting as speech, and "Undo" brings it back.
+- Mumble now catches the obvious ones itself: four or more words squeezed into a split second are marked as a noise, because nobody talks that fast.
+
 ## 0.6.4 - 2026-12-30
 - Trevor's development copy has a small Publish button under the version number. It shows what version everyone has, asks once, then builds and sends the new version. Installed copies do not have it.
 

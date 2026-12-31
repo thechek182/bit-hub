@@ -23,6 +23,7 @@ function cleanName(name) {
   return String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80);
 }
 
+const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 function listProjects() {
   const dir = readSettings().projectsDir;
   let names = [];
@@ -32,10 +33,13 @@ function listProjects() {
     const meta = readJson(path.join(dir, n, 'project.json'));
     if (!meta) continue; // not a BiT Hub project
     const plan = readJson(path.join(dir, n, 'plan.json'));
+    let recordings = [];
+    try { recordings = fs.readdirSync(path.join(dir, n, 'source')).filter((f) => MEDIA.includes(path.extname(f).toLowerCase())); } catch (e) { recordings = []; }
     out.push({
       folder: n,
       name: meta.name || n,
       owner: meta.owner || null,
+      recordings,
       created: meta.created || null,
       instructions: plan && Array.isArray(plan.instructions) ? plan.instructions.length : 0
     });
@@ -230,6 +234,47 @@ ipcMain.handle('projects:open', (e, folder) => {
   const dir = path.join(readSettings().projectsDir, path.basename(String(folder)));
   if (!fs.existsSync(dir)) return { ok: false };
   shell.openPath(dir); return { ok: true };
+});
+// Add recording: copies a recording into the project's "source" folder so nobody has to know that folder exists.
+let copying = false;
+ipcMain.handle('projects:addRecording', async (e, folder, given) => {
+  const dir = path.join(readSettings().projectsDir, path.basename(String(folder || '')));
+  if (!folder || !fs.existsSync(path.join(dir, 'project.json'))) return { ok: false, error: 'That project could not be found.' };
+  if (copying) return { ok: false, error: 'Another recording is still being copied. Wait for it to finish.' };
+  let from = given ? String(given) : null;
+  if (!from) {
+    const pick = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Choose the recording', properties: ['openFile'],
+      filters: [{ name: 'Recordings', extensions: MEDIA.map((x) => x.slice(1)) }] });
+    if (pick.canceled || !pick.filePaths.length) return { ok: false, cancelled: true };
+    from = pick.filePaths[0];
+  }
+  if (!MEDIA.includes(path.extname(from).toLowerCase())) return { ok: false, error: 'That is not a recording Mumble can read. Use one of: ' + MEDIA.map((x) => x.slice(1)).join(', ') + '.' };
+  let size;
+  try { const st = fs.statSync(from); if (!st.isFile()) throw new Error(); size = st.size; } catch (err) { return { ok: false, error: 'That file could not be opened.' }; }
+  const src = path.join(dir, 'source'); fs.mkdirSync(src, { recursive: true });
+  const name = path.basename(from); const to = path.join(src, name);
+  if (path.resolve(from).toLowerCase() === path.resolve(to).toLowerCase()) return { ok: true, name, already: true };
+  if (fs.existsSync(to)) {
+    if (fs.statSync(to).size === size) return { ok: true, name, already: true };
+    return { ok: false, error: 'This project already has a different file called "' + name + '". Rename the new one first.' };
+  }
+  try { const free = fs.statfsSync(src); if (free.bavail * free.bsize < size + 500 * 1048576) return { ok: false, error: 'There is not enough free space on this drive for that recording (' + (size / 1073741824).toFixed(1) + ' GB).' }; } catch (err) { /* cannot tell: try anyway */ }
+  copying = true;
+  const part = to + '.copying';
+  const say = (done) => { if (!e.sender.isDestroyed()) e.sender.send('projects:copyProgress', { folder, name, done, size }); };
+  try {
+    await new Promise((resolve, reject) => {
+      let done = 0, last = 0;
+      const r = fs.createReadStream(from, { highWaterMark: 4 * 1048576 }); const w = fs.createWriteStream(part);
+      r.on('data', (b) => { done += b.length; const now = Date.now(); if (now - last > 250) { last = now; say(done); } });
+      r.on('error', reject); w.on('error', reject); w.on('finish', resolve); r.pipe(w);
+    });
+    fs.renameSync(part, to); say(size);
+    return { ok: true, name };
+  } catch (err) {
+    try { fs.unlinkSync(part); } catch (x) { /* nothing to clean */ }
+    return { ok: false, error: 'The copy did not finish: ' + String(err && err.message ? err.message : err).split('\n')[0] };
+  } finally { copying = false; }
 });
 ipcMain.handle('tools:list', () => readJson(path.join(__dirname, 'tools', 'registry.json')) || { stages: [], tools: [] });
 // Each tool opens in its own window.

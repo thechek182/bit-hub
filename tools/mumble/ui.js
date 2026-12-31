@@ -56,10 +56,37 @@
   async function openProject() {
     body().innerHTML = ''; note('');
     const p = S.projects.find((x) => x.folder === S.folder);
-    if (!p) { body().appendChild(el('div', 'empty', 'Create a project on the Projects screen first.')); return; }
+    if (!p) { body().appendChild(el('div', 'empty', 'No project yet. In the BiT Hub window, go to Projects, type the name of the video and click "New project". Then come back here.')); return; }
     if (p.hasTranscript) { const r = await api.load(p.folder); if (r.ok) return showTranscript(r); }
-    if (!p.recordings.length) { body().appendChild(el('div', 'empty', 'This project has no recording yet. Put one in its "source" folder, then come back.')); return; }
+    if (!p.recordings.length) return showAdd(p);
     showTracks(p, p.recordings[0]);
+  }
+
+  // No recording yet: one button (or drag the file in) and the hub copies it to the right place.
+  let copyMsg = null;
+  window.hub.onCopyProgress((pr) => { if (copyMsg) copyMsg.textContent = 'Copying ' + pr.name + '... ' + Math.floor(100 * pr.done / Math.max(1, pr.size)) + '%'; });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => e.preventDefault());
+  function showAdd(p) {
+    const box = el('div', 'empty mm-add');
+    box.appendChild(el('h2', null, 'Add the recording for "' + p.name + '"'));
+    box.appendChild(el('div', null, 'Choose the video you recorded, or drag it onto this window. Mumble copies it into the project for you.'));
+    const b = el('button', null, 'Add recording'); box.appendChild(b);
+    const msg = el('div', 'hint'); box.appendChild(msg);
+    let busy = false;
+    const go = async (file) => {
+      if (busy) return; busy = true; b.disabled = true; msg.textContent = file ? 'Starting...' : '';
+      copyMsg = msg;
+      const r = await window.hub.addRecording(p.folder, file);
+      busy = false; b.disabled = false; copyMsg = null;
+      if (r.ok) { await refresh(); return; }
+      msg.textContent = r.cancelled ? '' : r.error;
+    };
+    b.addEventListener('click', () => go(null));
+    box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('drop'); });
+    box.addEventListener('dragleave', () => box.classList.remove('drop'));
+    box.addEventListener('drop', (e) => { e.preventDefault(); box.classList.remove('drop'); const f = e.dataTransfer.files[0]; if (f) go(f); });
+    body().appendChild(box);
   }
 
   async function showTracks(p, file) {
@@ -172,6 +199,8 @@
     const txt = row.querySelector('.txt'); txt.innerHTML = '';
     const kind = seg.kind !== 'speech' ? seg.kind : (isReaction(seg) ? 'reaction' : null);
     row.classList.toggle('reaction', kind === 'reaction');
+    row.classList.toggle('bleed', seg.kind === 'bleed'); row.classList.toggle('noise', !!seg.noiseBy);
+    const nb = row.querySelector('.noisebtn'); if (nb) { nb.hidden = !(seg.kind === 'speech' || seg.noiseBy); nb.textContent = seg.noiseBy ? 'Undo noise' : 'Just a noise'; }
     if (kind) txt.appendChild(el('span', 'tag2', kind === 'bleed' ? 'mic bleed' : kind));
     if (seg.overlap && seg.kind !== 'bleed') txt.appendChild(el('span', 'tag2', 'talking over'));
     seg.words.forEach((w, i) => {
@@ -449,6 +478,9 @@
       const ok = el('button', 'ok', 'Looks right'); ok.title = 'This line is correct as written. Clears its underlines.';
       ok.addEventListener('click', async () => { const x = await api.confirmLine({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error); return; } Object.assign(seg, x.seg); fillWords(row, seg); drawStats(); saved(); if (S.filter === 'unsure') applyFilter(); });
       acts.appendChild(ok);
+      const nz = el('button', 'noisebtn', 'Just a noise'); nz.title = 'Nobody said these words. It was a grunt, a cough or a game sound.';
+      nz.addEventListener('click', async () => { const x = await api.noiseLine({ folder: S.folder, segId: seg.id, undo: !!seg.noiseBy }); if (!x.ok) { note(x.error); return; } delete seg.wasKind; delete seg.noiseBy; Object.assign(seg, x.seg); fillWords(row, seg); drawStats(); saved(); if (S.filter === 'unsure') applyFilter(); });
+      acts.appendChild(nz);
       const k = el('button', 'keep', S.kept[seg.id] ? 'Kept' : 'Keep'); k.title = 'Mark this line as must-keep. It goes in the cut no matter what.';
       k.addEventListener('click', async () => { const x = await api.toggleKeep({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error || 'Could not save.'); return; } if (x.kept) S.kept[seg.id] = x.by; else delete S.kept[seg.id]; row.classList.toggle('kept', x.kept); k.textContent = x.kept ? 'Kept' : 'Keep'; drawStats(); saved(); });
       acts.appendChild(k); row.appendChild(acts);

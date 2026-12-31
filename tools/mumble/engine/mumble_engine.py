@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.9.0"
+ENGINE_VERSION = "0.10.0"
 SR = 16000
 
 
@@ -502,6 +502,8 @@ def cmd_transcribe(a):
             kind = kind_of(ws)
             if sum(1 for w in ws if w.get("bleed")) >= max(1, share * len(ws)):
                 kind = "bleed"
+            elif kind == "speech" and len(ws) >= 4 and len(ws) / max(0.05, ws[-1]["end"] - ws[0]["start"]) > 12:
+                kind = "sound"   # nobody talks at 12 words a second: the model made up words for a short noise
             elif any(re.search(r"[^\x00-\x7f]", w["w"]) and not re.search(r"[\u2018\u2019\u201c\u201d\u2014\u2013\u2026]", w["w"]) for w in ws):
                 kind = "sound"   # the model drifted into another alphabet: it is noise, not speech
             lines.append({"speaker": tr["who"], "track": tr["idx"], "start": ws[0]["start"], "end": ws[-1]["end"],

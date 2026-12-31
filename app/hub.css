@@ -127,3 +127,8 @@ body.toolwin::after { content: ""; position: fixed; inset: 0; pointer-events: no
 .tw-update button { padding: 7px 14px; }
 
 .pub { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(139,149,143,.25); font-family: var(--sans); font-size: 11px; color: var(--mute); word-break: break-word; }
+
+td.rec { font-size: 12px; color: var(--mute); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.rec button { padding: 6px 12px; }
+.drophint { font-size: 11px; margin-top: 4px; white-space: normal; }
+tr.drop td { background: rgba(120,255,160,.08); }
