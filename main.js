@@ -442,6 +442,7 @@ async function crewRequest(route, body) {
 require('./tools/mumble/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson, crewRequest });
 require('./tools/listener/main').register({ app, ipcMain, readSettings, writeSettings, readJson });
 require('./tools/cutter/main').register({ ipcMain, readSettings, writeSettings, readJson });
+require('./tools/assembler/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson });
 
 function createWindow() {
   const win = new BrowserWindow({

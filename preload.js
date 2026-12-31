@@ -9,6 +9,16 @@ contextBridge.exposeInMainWorld('hub', {
   publish: () => ipcRenderer.invoke('hub:publish'),
   onPublishLog: (fn) => ipcRenderer.on('hub:publishLog', (e, line) => fn(line)),
   chooseProjectsDir: () => ipcRenderer.invoke('hub:chooseProjectsDir'),
+  assembler: {
+    status: () => ipcRenderer.invoke('assembler:status'),
+    remember: (folder) => ipcRenderer.invoke('assembler:remember', folder),
+    projects: () => ipcRenderer.invoke('assembler:projects'),
+    load: (folder) => ipcRenderer.invoke('assembler:load', folder),
+    run: (folder) => ipcRenderer.invoke('assembler:run', folder),
+    cancel: () => ipcRenderer.invoke('assembler:cancel'),
+    showRender: (o) => ipcRenderer.invoke('assembler:showRender', o),
+    onProgress: (fn) => ipcRenderer.on('assembler:progress', (e, m) => fn(m))
+  },
   cutter: {
     status: () => ipcRenderer.invoke('cutter:status'),
     remember: (folder) => ipcRenderer.invoke('cutter:remember', folder),

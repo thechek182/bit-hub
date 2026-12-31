@@ -1,0 +1,13 @@
+/* Assembler */
+.as-card { max-width: 900px; }
+.as-card .mm-stats { grid-template-columns: 120px 200px 1fr; margin-bottom: 12px; }
+.as-card .mm-stat b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-card > button { margin-top: 16px; padding: 12px 30px; }
+.as-block { color: var(--warn); }
+.mm-card { max-width: 900px; }
+.mm-card .hint { color: var(--mute); font-size: 13px; }
+.mm-card video { width: 100%; margin-top: 12px; border-radius: 8px; border: 1px solid var(--line); background: #000; }
+.as-render { display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+.as-render .name { font-weight: 600; }
+.as-render.new .name { color: var(--phos); }
+.as-render button { padding: 6px 12px; }

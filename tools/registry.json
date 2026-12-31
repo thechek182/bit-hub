@@ -64,8 +64,9 @@
       "id": "assembler",
       "name": "Assembler",
       "stage": "Shape the video",
-      "job": "Renders the edit plan into one finished file.",
-      "status": "planned"
+      "job": "Turns the kept parts into one finished video file.",
+      "status": "ready",
+      "version": "0.1.0"
     },
     {
       "id": "leveler",

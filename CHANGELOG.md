@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.9.0 - 2026-12-31
+- New tool: Assembler 0.1.0 (early form). One button, "Make the video". It joins the parts kept in the Cutter, in order, into one new video file in the project's renders folder. It uses the graphics card when there is one. The recording is never changed.
+- With this the first full path works: Mumble (transcript), Cutter (what to keep), Assembler (the video file).
+- Early-form limits: straight cuts only, the sound as recorded (first audio track), no music, text or overlays yet.
+
 ## 0.8.0 - 2026-12-30
 - New tool: Cutter 0.1.0 (early form). Mark where a good part starts and where it stops, and everything between is kept. If Mumble has run, every line is listed and "Start" and "Stop" on a line put the cut exactly at the edge of that line. "Play the cut" plays only the kept parts back to back. Must-keep lines left outside the cut are flagged. Dead air from Listener shows on the bar.
 - Cutter only writes the list of kept parts to the edit plan. It does not make a video file. That is the Assembler's job, which is not built yet.

@@ -1,0 +1,223 @@
+"""Assembler engine. One job: turn the kept parts in the edit plan into one finished video file.
+
+Reads the recording and plan.json. Writes a new file in the project's renders folder. Never changes the recording.
+
+  python assembler_engine.py render --input VIDEO --plan plan.json --out renders/cut.mp4 [--audio 0] [--quality 20] [--no-gpu]
+
+Prints one JSON object per line as it works.
+"""
+import argparse
+import json
+import os
+import sys
+import time
+from fractions import Fraction
+
+ENGINE_VERSION = "0.1.0"
+AUDIO_RATE = 48000
+
+
+def say(event, **kw):
+    kw["event"] = event
+    print(json.dumps(kw, ensure_ascii=False), flush=True)
+
+
+def open_video_encoder(out, fps, width, height, quality, use_gpu):
+    """The graphics card encoder when there is one (much faster), otherwise the processor."""
+    tries = (["h264_nvenc"] if use_gpu else []) + ["libx264"]
+    last = None
+    for name in tries:
+        try:
+            st = out.add_stream(name, rate=fps)
+            cc = st.codec_context
+            cc.width, cc.height, cc.pix_fmt = width, height, "yuv420p"
+            if name == "h264_nvenc":
+                cc.options = {"preset": "p5", "rc": "vbr", "cq": str(quality + 3), "b": "0"}
+            else:
+                cc.options = {"preset": "veryfast", "crf": str(quality)}
+            cc.open()
+            return st, name
+        except Exception as e:  # noqa: BLE001 - try the next encoder
+            last = e
+            try:
+                out.streams.remove(st)  # not supported everywhere; a fresh output is made by the caller instead
+            except Exception:  # noqa: BLE001
+                pass
+            raise_retry = name != tries[-1]
+            if raise_retry:
+                raise RetryWithoutGpu(str(e))
+    raise RuntimeError("No video encoder could be started: %s" % last)
+
+
+class RetryWithoutGpu(Exception):
+    pass
+
+
+def render(a, use_gpu):
+    import av
+    import numpy as np
+    with open(a.plan, encoding="utf-8") as f:
+        plan = json.load(f)
+    parts = sorted([(float(i["start"]), float(i["end"])) for i in plan.get("instructions", []) if i.get("type") == "section" and float(i["end"]) - float(i["start"]) >= 0.1])
+    if not parts:
+        say("error", text="There are no kept parts in this project yet. Mark them in the Cutter first.")
+        return 2
+    src = av.open(a.input)
+    vin = src.streams.video[0]
+    if a.audio >= len(src.streams.audio):
+        say("error", text="The recording has no audio track number %d." % (a.audio + 1))
+        return 2
+    ain = src.streams.audio[a.audio]
+    fps = vin.average_rate or vin.guessed_rate or Fraction(30, 1)
+    fps = Fraction(fps).limit_denominator(1001)   # 30.000006 becomes a clean 30
+    length = float(src.duration or 0) / 1e6
+    parts = [(max(0.0, s), min(e, length) if length else e) for s, e in parts]
+    parts = [(s, e) for s, e in parts if e - s >= 0.1]
+    total = sum(e - s for s, e in parts)
+    tmp = a.out + ".part.mp4"
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    out = av.open(tmp, "w", format="mp4", options={"movflags": "+faststart"})
+    try:
+        vout, encoder = open_video_encoder(out, fps, vin.codec_context.width, vin.codec_context.height, a.quality, use_gpu)
+    except RetryWithoutGpu:
+        out.close(); src.close()
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    aout = out.add_stream("aac", rate=AUDIO_RATE)
+    aout.codec_context.layout = "stereo"
+    aout.codec_context.bit_rate = 192000
+    say("start", parts=len(parts), seconds=round(total, 2), encoder=encoder, fps=float(fps), size="%dx%d" % (vout.codec_context.width, vout.codec_context.height))
+
+    vtb = Fraction(fps.denominator, fps.numerator)
+    frames_out = 0          # video frames written
+    samples_out = 0         # audio samples written
+    fifo = av.AudioFifo()
+    frame_size = aout.codec_context.frame_size or 1024
+    t_begin = last = time.time()
+
+    def push_audio(final=False):
+        nonlocal samples_out
+        while fifo.samples >= frame_size or (final and fifo.samples > 0):
+            fr = fifo.read(min(frame_size, fifo.samples))
+            fr.pts = samples_out
+            fr.time_base = Fraction(1, AUDIO_RATE)
+            samples_out += fr.samples
+            for p in aout.encode(fr):
+                out.mux(p)
+
+    def write_silence(n):
+        if n <= 0:
+            return
+        s = av.AudioFrame.from_ndarray(np.zeros((2, n), dtype=np.float32), format="fltp", layout="stereo")
+        s.sample_rate = AUDIO_RATE
+        fifo.write(s)
+
+    done_before = 0.0
+    for n, (start, end) in enumerate(parts):
+        src.seek(int(max(0.0, start - 0.5) * 1e6), backward=True, any_frame=False)
+        rs = av.AudioResampler(format="fltp", layout="stereo", rate=AUDIO_RATE)
+        v_done = a_done = False
+        part_samples = 0
+        want_samples = int(round((end - start) * AUDIO_RATE))
+        for packet in src.demux(vin, ain):
+            if packet.dts is None:
+                continue
+            if packet.stream is vin and not v_done:
+                for fr in packet.decode():
+                    if fr.pts is None:
+                        continue
+                    t = float(fr.pts * vin.time_base)
+                    if t < start - 1e-4:
+                        continue
+                    if t >= end:
+                        v_done = True
+                        break
+                    of = fr.reformat(format="yuv420p") if fr.format.name != "yuv420p" else fr
+                    of.pts = frames_out
+                    of.time_base = vtb
+                    of.pict_type = 0   # let the encoder choose frame types
+                    frames_out += 1
+                    for p in vout.encode(of):
+                        out.mux(p)
+                    now = time.time()
+                    if now - last > 1.0:
+                        last = now
+                        made = done_before + (t - start)
+                        rate = made / max(0.001, now - t_begin)
+                        say("progress", done=round(made / total, 4), part=n + 1, parts=len(parts), secondsLeft=round((total - made) / rate) if rate > 0 else None)
+            elif packet.stream is ain and not a_done:
+                for fr in packet.decode():
+                    if fr.pts is None:
+                        continue
+                    t = float(fr.pts * ain.time_base)
+                    dur = fr.samples / fr.sample_rate
+                    if t + dur <= start:
+                        continue
+                    if t >= end:
+                        a_done = True
+                        break
+                    for r in rs.resample(fr):
+                        x = r.to_ndarray()
+                        head = max(0, int(round((start - t) * AUDIO_RATE)))
+                        x = x[:, head:]
+                        room = want_samples - part_samples
+                        x = x[:, :max(0, room)]
+                        if x.shape[1]:
+                            w = av.AudioFrame.from_ndarray(np.ascontiguousarray(x), format="fltp", layout="stereo")
+                            w.sample_rate = AUDIO_RATE
+                            fifo.write(w)
+                            part_samples += x.shape[1]
+                        t += r.samples / AUDIO_RATE
+                    push_audio()
+            if v_done and a_done:
+                break
+        # keep sound and picture exactly together at every join
+        target = int(round(frames_out * float(vtb) * AUDIO_RATE))
+        have = samples_out + fifo.samples
+        if have < target:
+            write_silence(target - have)
+        elif have > target and fifo.samples >= have - target:
+            keep = fifo.samples - (have - target)
+            kept = fifo.read(keep) if keep > 0 else None
+            fifo.read(fifo.samples) if fifo.samples else None
+            if kept is not None:
+                fifo.write(kept)
+        push_audio()
+        done_before += end - start
+    push_audio(final=True)
+    for p in vout.encode():
+        out.mux(p)
+    for p in aout.encode():
+        out.mux(p)
+    out.close()
+    src.close()
+    if os.path.exists(a.out):
+        os.remove(a.out)
+    os.replace(tmp, a.out)
+    say("done", out=a.out, seconds=round(frames_out * float(vtb), 2), took=round(time.time() - t_begin, 1), encoder=encoder, bytes=os.path.getsize(a.out))
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("render")
+    r.add_argument("--input", required=True); r.add_argument("--plan", required=True); r.add_argument("--out", required=True)
+    r.add_argument("--audio", type=int, default=0); r.add_argument("--quality", type=int, default=20); r.add_argument("--no-gpu", action="store_true")
+    a = p.parse_args()
+    try:
+        try:
+            sys.exit(render(a, not a.no_gpu))
+        except RetryWithoutGpu:
+            say("note", text="No graphics card encoder here, so the processor does the work. It is slower but the result is the same.")
+            sys.exit(render(a, False))
+    except Exception as e:  # noqa: BLE001
+        say("error", text="%s: %s" % (type(e).__name__, e))
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
