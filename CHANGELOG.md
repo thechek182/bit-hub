@@ -1,5 +1,11 @@
 # BiT Hub changelog
 
+## 0.4.1 - 2026-12-30
+- Mumble 0.1.1. Setup is now one click with nothing to install yourself. Mumble downloads its own private copy of Python and the speech engine. Nothing else on the PC is changed.
+- If that download is blocked, Mumble looks for a Python already on the PC and uses it.
+- If neither works, it says so in plain words and gives a "Get Python" button with the three steps to follow.
+- Setup now reports its progress as four numbered steps.
+
 ## 0.4.0 - 2026-12-30
 - Mumble 0.1.0, the first tool. Open it from the Tools screen.
 - Tag each audio track with who is on it, with a sample of each to listen to. Mumble remembers the setup.

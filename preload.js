@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('hub', {
   mumble: {
     status: () => ipcRenderer.invoke('mumble:status'),
     setup: () => ipcRenderer.invoke('mumble:setup'),
+    openPythonSite: () => ipcRenderer.invoke('mumble:openPythonSite'),
     projects: () => ipcRenderer.invoke('mumble:projects'),
     probe: (o) => ipcRenderer.invoke('mumble:probe', o),
     run: (o) => ipcRenderer.invoke('mumble:run', o),

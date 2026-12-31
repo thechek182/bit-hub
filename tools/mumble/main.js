@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.1.0';
+const TOOL_VERSION = '0.1.1';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -28,10 +28,10 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   function send(e, channel, data) { if (!e.sender.isDestroyed()) e.sender.send(channel, data); }
 
   // Run a command, passing each output line to onLine. Resolves with the exit code.
-  function run(cmd, args, onLine, track) {
+  function run(cmd, args, onLine, track, env) {
     return new Promise((resolve) => {
       let child;
-      try { child = spawn(cmd, args, { windowsHide: true }); } catch (err) { onLine('Could not start: ' + err.message); return resolve(1); }
+      try { child = spawn(cmd, args, { windowsHide: true, env: env ? Object.assign({}, process.env, env) : process.env }); } catch (err) { onLine('Could not start: ' + err.message); return resolve(1); }
       if (track) busy = child;
       const feed = (stream) => {
         let buf = '';
@@ -76,38 +76,97 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     return { version: TOOL_VERSION, engineReady: !!(ready && fs.existsSync(venvPython())), engine: ready, busy: busyKind, user: readSettings().user, roles: ROLES };
   });
 
+  // ---- setup: Mumble gets everything it needs by itself ----
+  const uvHome = () => path.join(engineHome(), 'uv');
+  const uvEnv = () => ({ UV_PYTHON_INSTALL_DIR: path.join(engineHome(), 'python'), UV_CACHE_DIR: path.join(engineHome(), 'cache'), UV_NO_PROGRESS: '1' });
+  function findFile(dir, name) {
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return null; }
+    for (const d of entries) {
+      const p = path.join(dir, d.name);
+      if (d.isFile() && d.name === name) return p;
+      if (d.isDirectory()) { const hit = findFile(p, name); if (hit) return hit; }
+    }
+    return null;
+  }
+  // Download the small helper that fetches a private copy of Python for Mumble.
+  async function getHelper(log) {
+    const exe = process.platform === 'win32' ? 'uv.exe' : 'uv';
+    const have = findFile(uvHome(), exe);
+    if (have) return have;
+    const asset = process.platform === 'win32' ? 'uv-x86_64-pc-windows-msvc.zip'
+      : (process.platform === 'darwin' ? 'uv-aarch64-apple-darwin.tar.gz' : 'uv-x86_64-unknown-linux-gnu.tar.gz');
+    fs.mkdirSync(uvHome(), { recursive: true });
+    const file = path.join(uvHome(), asset);
+    const res = await fetch('https://github.com/astral-sh/uv/releases/latest/download/' + asset, { signal: AbortSignal.timeout(120000) });
+    if (!res.ok) throw new Error('download answered ' + res.status);
+    fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+    if (await run('tar', ['-xf', file, '-C', uvHome()], log) !== 0) throw new Error('could not unpack the download');
+    try { fs.unlinkSync(file); } catch (e) { /* leave it */ }
+    const got = findFile(uvHome(), exe);
+    if (!got) throw new Error('the download did not contain what was expected');
+    if (process.platform !== 'win32') fs.chmodSync(got, 0o755);
+    return got;
+  }
+
   ipcMain.handle('mumble:setup', async (e) => {
     if (busyKind) return { ok: false, error: 'Mumble is already busy.' };
     busyKind = 'setup';
     const log = (line) => send(e, 'mumble:log', line);
+    const venv = path.join(engineHome(), 'venv');
+    const packages = ['faster-whisper==1.2.1'];
+    const gpuPackages = ['nvidia-cublas-cu12', 'nvidia-cudnn-cu12'];
     try {
-      const py = findPython();
-      if (!py) return { ok: false, code: 'nopython', error: 'Mumble needs Python (version 3.9 to 3.13) on this PC, and could not find it.' };
-      log('Found Python ' + py.version + '.');
       fs.mkdirSync(engineHome(), { recursive: true });
       try { fs.unlinkSync(readyFile()); } catch (err) { /* first setup */ }
-      if (!fs.existsSync(venvPython())) {
-        log('Making a private workspace for the engine...');
-        if (await run(py.cmd, [...py.pre, '-m', 'venv', path.join(engineHome(), 'venv')], log) !== 0) return { ok: false, error: 'Could not create the engine workspace.' };
+      let install = null; let pythonNote = '';
+
+      // Way 1: Mumble downloads its own private Python. Nothing else on the PC is touched.
+      log('Step 1 of 4: getting a private copy of Python for Mumble...');
+      try {
+        const uv = await getHelper(log);
+        if (!fs.existsSync(venvPython())) {
+          if (await run(uv, ['venv', '--python', '3.12', '--python-preference', 'only-managed', venv], log, false, uvEnv()) !== 0) throw new Error('could not set up Python');
+        }
+        install = (pkgs) => run(uv, ['pip', 'install', '--python', venvPython(), ...pkgs], log, false, uvEnv());
+        pythonNote = 'private copy';
+      } catch (err) {
+        log('That did not work (' + err.message + '). Looking for Python already on this PC...');
       }
-      log('Updating the installer...');
-      await run(venvPython(), ['-m', 'pip', 'install', '--upgrade', 'pip', '--quiet', '--disable-pip-version-check'], log);
-      log('Installing the speech engine. This is the long step...');
-      if (await run(venvPython(), ['-m', 'pip', 'install', 'faster-whisper==1.2.1', '--disable-pip-version-check'], log) !== 0) return { ok: false, error: 'The speech engine did not install. The text above says why.' };
+
+      // Way 2: use a Python that is already installed.
+      if (!install) {
+        const py = findPython();
+        if (!py) return { ok: false, code: 'nopython', error: 'Mumble could not download Python and there is none on this PC.' };
+        log('Found Python ' + py.version + ' on this PC. Using that.');
+        if (!fs.existsSync(venvPython()) && await run(py.cmd, [...py.pre, '-m', 'venv', venv], log) !== 0) return { ok: false, error: 'Could not create the engine workspace.' };
+        await run(venvPython(), ['-m', 'pip', 'install', '--upgrade', 'pip', '--quiet', '--disable-pip-version-check'], log);
+        install = (pkgs) => run(venvPython(), ['-m', 'pip', 'install', '--disable-pip-version-check', ...pkgs], log);
+        pythonNote = 'Python ' + py.version + ' already on this PC';
+      }
+
+      log('Step 2 of 4: installing the speech engine. This is the long step...');
+      if (await install(packages) !== 0) return { ok: false, error: 'The speech engine did not install. Check the internet connection and try again.' };
+
+      log('Step 3 of 4: checking for a graphics card...');
       const gpu = hasNvidia();
       if (gpu) {
-        log('Found a graphics card: ' + gpu + '. Installing what it needs...');
-        if (await run(venvPython(), ['-m', 'pip', 'install', 'nvidia-cublas-cu12', 'nvidia-cudnn-cu12', '--disable-pip-version-check'], log) !== 0) log('The graphics card add-on did not install. Mumble will use the processor.');
-      } else log('No NVIDIA graphics card found. Mumble will use the processor.');
-      log('Checking the engine...');
+        log('Found ' + gpu + '. Installing what it needs...');
+        if (await install(gpuPackages) !== 0) log('The graphics card add-on did not install. Mumble will use the processor, which is slower but works.');
+      } else log('No NVIDIA graphics card found. Mumble will use the processor, which is slower but works.');
+
+      log('Step 4 of 4: starting the engine...');
       const r = await engine(['check']);
       const check = r.events.find((x) => x.event === 'check');
       if (!r.ok || !check) return { ok: false, error: 'The engine installed but did not start: ' + (r.error || 'no answer') };
-      writeJson(readyFile(), { at: new Date().toISOString(), toolVersion: TOOL_VERSION, python: py.version, gpuName: gpu, gpuCount: check.gpuCount, fasterWhisper: check.fasterWhisper });
+      writeJson(readyFile(), { at: new Date().toISOString(), toolVersion: TOOL_VERSION, python: check.python + ' (' + pythonNote + ')', gpuName: gpu, gpuCount: check.gpuCount, fasterWhisper: check.fasterWhisper });
       log('Mumble is ready.');
       return { ok: true };
+    } catch (err) {
+      return { ok: false, error: 'Setup stopped: ' + err.message };
     } finally { busyKind = null; }
   });
+  ipcMain.handle('mumble:openPythonSite', () => { shell.openExternal('https://www.python.org/downloads/'); return { ok: true }; });
 
   ipcMain.handle('mumble:projects', () => {
     const dir = readSettings().projectsDir; const out = [];

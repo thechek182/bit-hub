@@ -23,7 +23,6 @@ Things raised that are not built yet. Each entry says who raised it.
 - Only trevor, brandon and amanda can read or write the library.
 
 ## Mumble, queued for later versions (claude, 2026-12-30)
-- Bundle the speech engine so Brandon and Amanda do not need Python installed.
 - Highlight a range of lines at once, not one line at a time.
 - Re-listen: re-run just one unsure line with the best model.
 - Voice profiles: learn each person's phrasing from corrected transcripts.

@@ -30,7 +30,7 @@
     body().innerHTML = '';
     const card = el('div', 'mm-card');
     card.appendChild(el('h2', null, 'Set up Mumble'));
-    card.appendChild(el('div', 'hint', 'Mumble does its listening on this PC, so nothing you record leaves it. That needs a speech engine installed once. It takes a few minutes and about 2 GB of disk space.'));
+    card.appendChild(el('div', 'hint', 'Mumble does its listening on this PC, so nothing you record leaves it. That needs a speech engine, which Mumble downloads and installs by itself the first time. One click, a few minutes, about 2 GB of disk space. You do not need to install anything yourself.'));
     const btn = el('button', null, 'Set up Mumble'); card.appendChild(btn);
     const msg = el('span', 'msg'); msg.style.marginLeft = '12px'; card.appendChild(msg);
     const log = el('div', 'mm-log'); card.appendChild(log);
@@ -41,7 +41,10 @@
       btn.disabled = false;
       if (r.ok) { off(); refresh(); return; }
       msg.textContent = r.error;
-      if (r.code === 'nopython') log.textContent += 'Install Python from https://www.python.org/downloads/ (tick "Add python.exe to PATH" on the first screen), then click Set up Mumble again.\n';
+      if (r.code === 'nopython') {
+        log.textContent += '\nWhat to do: install Python yourself, then click Set up Mumble again.\n1. Click "Get Python" below. A web page opens.\n2. Download and run the installer.\n3. On its first screen, tick "Add python.exe to PATH", then click Install Now.\n';
+        if (!card.querySelector('.getpy')) { const g = el('button', 'ghost getpy', 'Get Python'); g.style.marginLeft = '10px'; g.addEventListener('click', () => api.openPythonSite()); btn.after(g); }
+      }
     });
     body().appendChild(card);
   }
