@@ -85,10 +85,13 @@ def scan(a):
     last_cut_still = -99.0
     was_frozen = False
 
+    saved = set()
+
     def save(frame, t, reasons):
         name = "s%06d.jpg" % int(round(t * 10))
         path = os.path.join(a.stills, name)
-        if not os.path.exists(path):
+        if name not in saved:
+            saved.add(name)
             h = int(round(frame.height * STILL_WIDTH / frame.width / 2) * 2)
             write_jpeg(frame.reformat(width=STILL_WIDTH, height=h, format="yuvj420p"), path)
             stills.append({"t": round(t, 2), "file": name, "why": list(reasons)})
