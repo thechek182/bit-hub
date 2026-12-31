@@ -1,0 +1,8 @@
+/* Text Tool */
+.tx-canvas { display: block; width: 100%; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 8px; background: #000; }
+.tx-left > button { margin-top: 10px; } .tx-left .mm-legend { margin-top: 8px; }
+.tx-form { padding: 4px 6px 18px 10px; max-width: 620px; } .tx-lab { display: block; margin: 16px 0 6px; font: 700 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); } .tx-lab:first-child { margin-top: 0; }
+.tx-form select, .tx-form textarea { display: block; width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 14px; } .tx-form textarea { line-height: 1.4; }
+.tx-form .hint { font-size: 12px; color: var(--mute); margin-top: 5px; } .tx-chips { margin: 0; } .tx-form > button { margin-top: 20px; padding: 12px 28px; } .tx-form .mm-progress { margin-top: 12px; }
+.tx-made { margin-top: 18px; } .tx-made h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); } .tx-made .hint { font-size: 12px; color: var(--mute); }
+.tx-card { display: flex; gap: 12px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.06); font-size: 13px; } .tx-card span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

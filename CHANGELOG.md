@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.30.0 - 2026-12-31
+- New tool, the first in the Create section: Text Tool 0.1.0. It makes a card: words on screen as a short video. Type the words, pick a style (Phosphor, Stamp or Plain), pick how it comes in (just there, slams in, types on) and how long it stays. What you see is exactly what gets made.
+- Pick a scene to make from the project's Story Board and the card goes straight into it. Send the board again and Assembler puts it in the video. If the scene's notes have the words in quotes, they are filled in for you.
+- Story Board: a scene to make has a "Make a card" button that opens Text Tool.
+
 ## 0.29.0 - 2026-12-31
 The first step toward a finished episode: things that are not in the recording can now go into the video.
 - Story Board 0.10.0: a scene to make can be given its video file. Open the section and press "Choose the file". It is copied into the project, and the section shows "has its file".

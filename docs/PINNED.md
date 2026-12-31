@@ -57,3 +57,7 @@ Order: a local Library first, seeded from Ultimate Drummer. Then sharing through
 2. The Library and the taste file, so the next episode starts smarter.
 3. The hub calls Claude itself, so reworking the board is one button. Needs a key and costs money per use.
 Alongside: Listener finds laughs from the sound, not the transcript.
+
+## Create section (started 31 Dec 2026, 0.30.0)
+- Text Tool 0.1.0 is built: cards as short video files, three styles. Not yet: text over the footage (that is Overlay Maker), saving a new style of your own, a sound with the card.
+- The brand intro and outro still do not exist. They need a tool that animates the logo (Asset Maker), and a decision from Trevor and Brandon on what they look and sound like.

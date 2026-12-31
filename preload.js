@@ -52,6 +52,16 @@ contextBridge.exposeInMainWorld('hub', {
     state: (folder) => ipcRenderer.invoke('form:state', folder),
     summary: (folder) => ipcRenderer.invoke('form:summary', folder)
   },
+  text: {
+    status: () => ipcRenderer.invoke('text:status'),
+    remember: (folder) => ipcRenderer.invoke('text:remember', folder),
+    projects: () => ipcRenderer.invoke('text:projects'),
+    load: (folder) => ipcRenderer.invoke('text:load', folder),
+    begin: (o) => ipcRenderer.invoke('text:begin', o),
+    frame: (o) => ipcRenderer.invoke('text:frame', o),
+    finish: (o) => ipcRenderer.invoke('text:finish', o),
+    show: (o) => ipcRenderer.invoke('text:show', o)
+  },
   sense: {
     status: () => ipcRenderer.invoke('sense:status'),
     remember: (folder) => ipcRenderer.invoke('sense:remember', folder),

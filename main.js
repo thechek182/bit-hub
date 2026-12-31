@@ -496,6 +496,7 @@ require('./tools/storyboard/main').register({ ipcMain, readSettings, writeSettin
 require('./tools/form/main').register({ ipcMain, readSettings, writeSettings, readJson });
 require('./tools/cutter/main').register({ ipcMain, readSettings, writeSettings, readJson });
 require('./tools/assembler/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson });
+require('./tools/text-tool/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson });
 
 function createWindow() {
   const win = new BrowserWindow({
