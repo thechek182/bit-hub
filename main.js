@@ -214,7 +214,13 @@ ipcMain.handle('changelog:get', () => {
   try { return fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8'); } catch (e) { return ''; }
 });
 
-require('./tools/mumble/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson });
+// Lets a tool talk to the crew service as whoever is signed in on this PC.
+async function crewRequest(route, body) {
+  const pass = loadPass(readSettings());
+  if (!pass) return { ok: false, code: 'nopass', error: 'No crew pass on this PC.' };
+  return crewCall(route, body, pass);
+}
+require('./tools/mumble/main').register({ app, ipcMain, shell, readSettings, writeSettings, readJson, crewRequest });
 
 function createWindow() {
   const win = new BrowserWindow({

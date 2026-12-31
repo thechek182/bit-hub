@@ -7,7 +7,7 @@ BiT Hub runs this in the background. Claude (or anyone) can run it by hand too:
   mumble_engine.py probe      --input FILE
   mumble_engine.py sample     --input FILE --track N --out FILE.wav
   mumble_engine.py transcribe --input FILE --tracks "1:brandon,2:trevor" --out transcript.json
-                              [--model small.en] [--vocab "word, word"] [--corrections FILE]
+                              [--model small.en] [--memory FILE]
                               [--start SECONDS] [--duration SECONDS] [--by NAME]
 
 Every line it prints is one JSON object, so a program can follow along.
@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.5.0"
+ENGINE_VERSION = "0.6.0"
 SR = 16000
 
 
@@ -384,16 +384,23 @@ def cmd_transcribe(a):
     for part in a.tracks.split(","):
         idx, who = part.split(":")
         pairs.append((int(idx), who.strip().lower()))
-    corrections = {}
-    if a.corrections and os.path.exists(a.corrections):
-        for c in json.load(open(a.corrections, encoding="utf-8")):
-            if c.get("wrong") and c.get("right"):
-                corrections[bare(c["wrong"])] = c["right"]
-    vocab = [v.strip() for v in (a.vocab or "").split(",") if v.strip()]
-    # A properly punctuated lead-in makes the model write with capitals and punctuation.
-    prompt = "Okay, here we go. Two friends are playing a video game and talking over it. Whoa, what was that?"
-    if vocab:
-        prompt += " Names and words that come up: " + ", ".join(vocab) + "."
+    # What Mumble has learned: fixes and known words, for everyone and for each person.
+    memory = {"fixes": {}, "known": {}}
+    if a.memory and os.path.exists(a.memory):
+        memory = json.load(open(a.memory, encoding="utf-8"))
+    base = "Okay, here we go. Two friends are playing a video game and talking over it. Whoa, what was that?"
+
+    def prompt_for(who):
+        words = []
+        for w in (memory.get("known", {}).get("all", []) + memory.get("known", {}).get(who, [])):
+            if w and w not in words:
+                words.append(w)
+        return base + (" Names and words that come up: " + ", ".join(words[:60]) + "." if words else "")
+
+    def fixes_for(who):
+        f = dict(memory.get("fixes", {}).get("all", {}))
+        f.update(memory.get("fixes", {}).get(who, {}))
+        return f
 
     say("stage", text="Loading the speech model. The first time, this downloads it.")
     model, device = load_model(a.model)
@@ -411,6 +418,8 @@ def cmd_transcribe(a):
         gap = float(os.environ.get("MUMBLE_GAP") or (1.0 if (device == "cuda" or a.model != "small.en") else 2.0))
         clips = speech_clips(audio, gap)
         beam = 5 if device == "cuda" else 2
+        prompt = prompt_for(who)
+        corrections = fixes_for(who)
         for c, (cs, ce) in enumerate(clips):
             segs, _ = model.transcribe(audio[cs:ce], language="en", beam_size=beam, word_timestamps=True, vad_filter=False,
                                        condition_on_previous_text=False, initial_prompt=prompt)
@@ -449,7 +458,7 @@ def cmd_transcribe(a):
         "runBy": a.by or "unknown", "created": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "source": os.path.basename(a.input), "model": a.model, "device": device,
         "range": {"start": a.start, "duration": a.duration},
-        "speakers": {str(i): w for i, w in pairs}, "vocabulary": vocab, "segments": lines,
+        "speakers": {str(i): w for i, w in pairs}, "segments": lines,
     }
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     tmp = a.out + ".part"
@@ -480,8 +489,8 @@ def main():
     s.add_argument("--start", type=float, default=0.0); s.add_argument("--duration", type=float, default=6.0); s.add_argument("--out", required=True)
     s = sub.add_parser("voices"); s.add_argument("--input", required=True); s.add_argument("--tracks", required=True); s.add_argument("--outdir", required=True)
     s = sub.add_parser("transcribe"); s.add_argument("--input", required=True); s.add_argument("--tracks", required=True)
-    s.add_argument("--out", required=True); s.add_argument("--model", default="small.en"); s.add_argument("--vocab", default="")
-    s.add_argument("--corrections", default=""); s.add_argument("--start", type=float, default=0.0)
+    s.add_argument("--out", required=True); s.add_argument("--model", default="small.en"); s.add_argument("--memory", default="")
+    s.add_argument("--start", type=float, default=0.0)
     s.add_argument("--duration", type=float, default=None); s.add_argument("--by", default="")
     a = p.parse_args()
     add_gpu_libraries()

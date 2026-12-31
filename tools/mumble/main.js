@@ -4,12 +4,12 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.6.1';
+const TOOL_VERSION = '0.7.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
 
-exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings, readJson }) {
+exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings, readJson, crewRequest }) {
   const engineHome = () => path.join(app.getPath('userData'), 'engines', 'mumble');
   const venvPython = () => process.platform === 'win32'
     ? path.join(engineHome(), 'venv', 'Scripts', 'python.exe')
@@ -213,17 +213,16 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     if (new Set(who).size !== who.length) return { ok: false, error: 'The same person is on two tracks. Each person can only be on one.' };
     const model = opts.quality === 'best' ? 'large-v3-turbo' : 'small.en';
     s.mumbleRoles = Object.assign({}, s.mumbleRoles, { [String(opts.trackCount)]: roles }); writeSettings(s);
-    const corr = path.join(engineHome(), 'corrections.json');
-    const learnt = readJson(vocabFile()) || {};
-    writeJson(corr, learnt.corrections || []);
+    await syncMemory().catch(() => {});
     const typed = String(opts.vocab || '').split(',').map((x) => x.trim()).filter(Boolean);
-    const primed = [...new Set(typed.concat((learnt.corrections || []).map((c) => c.right), (learnt.known || []).filter((k) => k.count >= 2).map((k) => k.as)))].slice(0, 60);
+    const memFile = path.join(engineHome(), 'memory.json');
+    writeJson(memFile, memoryFor(loadMemory(), typed));
     const out = transcriptFile(opts.folder);
     if (fs.existsSync(out)) { try { fs.copyFileSync(out, out.replace(/\.json$/, '.previous.json')); } catch (err) { /* keep going */ } }
     busyKind = 'run'; cancelled = false;
     try {
       const args = ['transcribe', '--input', input, '--tracks', voices.map((i) => i + ':' + roles[i]).join(','), '--out', out,
-        '--model', model, '--vocab', primed.join(', '), '--corrections', corr, '--by', s.user];
+        '--model', model, '--memory', memFile, '--by', s.user];
       const r = await engine(args, (ev) => send(e, 'mumble:progress', ev), true);
       const done = r.events.find((x) => x.event === 'done');
       if (!r.ok || !done) return { ok: false, error: cancelled ? 'Stopped. Nothing was changed.' : (r.error || 'Mumble stopped before finishing.') };
@@ -267,7 +266,69 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   // ---- editing ----
   const bare = (w) => String(w).toLowerCase().replace(/[^a-z0-9']/g, '');
   const trimPunct = (w) => String(w).replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, '');
-  const loadVocab = () => { const v = readJson(vocabFile()) || {}; return { formatVersion: 1, corrections: v.corrections || [], known: v.known || [] }; };
+  // ---- what Mumble has learned ----
+  // One list of entries. A "fix" says: when you hear <wrong> from <speaker>, write <right>.
+  // A "known" says: <word> is a real word this speaker uses, so stop doubting it.
+  // speaker is a person, or "all" once the same thing has been learned for more than one person.
+  function loadMemory() {
+    const v = readJson(vocabFile()) || {};
+    if (v.formatVersion === 2 && Array.isArray(v.entries)) return v;
+    const m = { formatVersion: 2, entries: [], syncedAt: 0 };
+    (v.corrections || []).forEach((c) => m.entries.push({ id: 'fix:all:' + c.wrong, type: 'fix', speaker: 'all', wrong: c.wrong, right: c.right, by: c.by || 'unknown', at: Date.parse(c.at) || Date.now(), count: c.count || 1, dirty: true }));
+    (v.known || []).forEach((k) => m.entries.push({ id: 'known:all:' + k.word, type: 'known', speaker: 'all', word: k.word, as: k.as, by: k.by || 'unknown', at: Date.now(), count: k.count || 1, dirty: true }));
+    return m;
+  }
+  const saveMemory = (m) => writeJson(vocabFile(), m);
+  function learn(m, type, speaker, key, value, user) {
+    const now = Date.now();
+    const other = m.entries.find((e) => e.type === type && !e.deleted && (type === 'fix' ? e.wrong : e.word) === key && e.speaker !== speaker && e.speaker !== 'all' && (type !== 'fix' || e.right === value));
+    const where = other ? 'all' : speaker;   // learned for a second person: it is a word, not an accent
+    const id = type + ':' + where + ':' + key;
+    let e = m.entries.find((x) => x.id === id);
+    if (!e) { e = { id, type, speaker: where, by: user, count: 0 }; if (type === 'fix') e.wrong = key; else e.word = key; m.entries.push(e); }
+    if (type === 'fix') e.right = value; else e.as = value;
+    e.count = (e.count || 0) + 1; e.at = now; e.by = user; e.dirty = true; delete e.deleted;
+    if (other) { other.deleted = true; other.at = now; other.dirty = true; }
+  }
+  function memoryFor(m, typed) {
+    const fixes = { all: {} }; const known = { all: typed.slice() };
+    PEOPLE.forEach((p) => { fixes[p] = {}; known[p] = []; });
+    m.entries.filter((e) => !e.deleted).forEach((e) => {
+      if (!fixes[e.speaker]) return;
+      if (e.type === 'fix') { fixes[e.speaker][e.wrong] = e.right; known[e.speaker].push(e.right); }
+      else if (e.count >= 1) known[e.speaker].push(e.as);
+    });
+    return { fixes, known };
+  }
+  // Share what was learned with the other two PCs through the crew service.
+  let syncChain = Promise.resolve();
+  function syncMemory() { const next = syncChain.then(syncOnce, syncOnce); syncChain = next.catch(() => {}); return next; }
+  async function syncOnce() {
+    if (!crewRequest) return { ok: false, state: 'off' };
+    {
+      let m = loadMemory();
+      const dirty = m.entries.filter((e) => e.dirty).map((e) => { const c = Object.assign({}, e); delete c.dirty; return c; });
+      let pulled = [];
+      let since = m.syncedAt || 0; let now = since;
+      for (let i = 0; i < Math.max(1, Math.ceil(dirty.length / 80)); i++) {
+        const r = await crewRequest('/vocab/sync', { entries: dirty.slice(i * 80, i * 80 + 80), since });
+        if (!r.ok) return { ok: false, state: r.code === 'nopass' ? 'nopass' : (r.code === 404 ? 'old-service' : 'offline'), error: r.error };
+        pulled = pulled.concat(r.entries || []); now = r.now;
+      }
+      m = loadMemory();   // re-read in case something was learned while we were talking to the service
+      dirty.forEach((d) => { const e = m.entries.find((x) => x.id === d.id); if (e && e.at === d.at) delete e.dirty; });
+      let got = 0;
+      pulled.forEach((p) => { const e = m.entries.find((x) => x.id === p.id); if (!e) { m.entries.push(p); got++; } else if (p.at > e.at) { Object.assign(e, p); delete e.dirty; got++; } });
+      m.syncedAt = now; saveMemory(m);
+      return { ok: true, state: 'shared', sent: dirty.length, got };
+    }
+  }
+  ipcMain.handle('mumble:sync', () => syncMemory());
+  ipcMain.handle('mumble:memory', () => {
+    const m = loadMemory(); const live = m.entries.filter((e) => !e.deleted);
+    const per = {}; ['all'].concat(PEOPLE).forEach((p) => { per[p] = { fixes: live.filter((e) => e.type === 'fix' && e.speaker === p).length, known: live.filter((e) => e.type === 'known' && e.speaker === p).length }; });
+    return { per, waiting: m.entries.filter((e) => e.dirty).length };
+  });
 
   // Fit an edited line back onto the original word timings.
   function realign(seg, text, user) {
@@ -317,15 +378,11 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     });
     return touched;
   }
-  function remember(learned, user) {
+  function remember(learned, user, speaker) {
     if (!learned.length) return;
-    const v = loadVocab();
-    learned.forEach((c) => {
-      const hit = v.corrections.find((x) => x.wrong === c.wrong);
-      if (hit) { hit.right = c.right; hit.count = (hit.count || 1) + 1; hit.by = user; }
-      else v.corrections.push({ wrong: c.wrong, right: c.right, by: user, at: new Date().toISOString(), count: 1 });
-    });
-    writeJson(vocabFile(), v);
+    const m = loadMemory();
+    learned.forEach((c) => learn(m, 'fix', speaker, c.wrong, c.right, user));
+    saveMemory(m); syncMemory().catch(() => {});
   }
 
   ipcMain.handle('mumble:editLine', (e, { folder, segId, text }) => {
@@ -345,8 +402,66 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     if (clean !== before) seg.edits = (seg.edits || []).concat([{ by: s.user, at: new Date().toISOString(), from: before, to: clean }]);
     const others = spread(t, r.learned, segId);
     writeJson(file, t);
-    remember(r.learned, s.user);
+    remember(r.learned, s.user, seg.speaker);
     return { ok: true, seg, others, learned: r.learned.length };
+  });
+
+  // ---- word check: ask about the doubtful longer words once, instead of line by line ----
+  const COMMON = new Set(('about above after again against almost along already also although always among another anyone anything around because become before behind being below between both bring called came cannot change come coming could course didnt different does doesnt doing done dont down during each either else enough even every everyone everything find first from getting give going gonna gotta great guess happen happened have having hear here himself hold itself just keep kind know last least leave less like little look looking made make making many maybe mean might more most much must myself need never next nothing okay once only other ought over people place play please point pretty probably put quite rather really right said same seem seen shall should show since some someone something sometimes still stop such sure take taking tell than thank thanks that thats their them then there theres these they theyre thing things think this those though thought three through time together told took toward trying turn under until upon used very wait want wanted wants watch well went were what whats when where whether which while white whole whose will with within without wont work would wouldnt yeah year years youre your yourself actually again alright anyway basically better bottom button cant every exactly feel feels first found front game getting goes good guys hang happens hard hate hell help holy honestly isnt left level literally love mind minute move moving nice number press pressing second seconds seriously shit start started stuff supposed weird whatever whoa yes youve fuck fucking gotcha guy happy hit hitting kinda sorta wanna lets ive').split(' '));
+  function candidates(t) {
+    const done = (t.wordCheck && t.wordCheck.answered) || {};
+    const groups = {};
+    t.segments.forEach((seg) => {
+      if (seg.kind !== 'speech') return;
+      seg.words.forEach((w, i) => {
+        if (w.by || w.ok) return;
+        const k = bare(w.w); if (k.length < 5 || done[k] || COMMON.has(k) || COMMON.has(k.replace(/'/g, ''))) return;
+        const capital = i > 0 && /^[A-Z]/.test(trimPunct(w.w)) && !/[.?!]$/.test(seg.words[i - 1].w);
+        const g = groups[k] || (groups[k] = { key: k, forms: {}, count: 0, sumP: 0, minP: 1, capital: 0, speakers: {}, at: [] });
+        g.count++; g.sumP += w.p; g.minP = Math.min(g.minP, w.p); if (capital) g.capital++;
+        const form = trimPunct(w.w); g.forms[form] = (g.forms[form] || 0) + 1;
+        g.speakers[seg.speaker] = (g.speakers[seg.speaker] || 0) + 1;
+        g.at.push({ seg, i, p: w.p });
+      });
+    });
+    const out = [];
+    Object.values(groups).forEach((g) => {
+      const avg = g.sumP / g.count;
+      const doubtful = g.minP < 0.5 || avg < 0.8;
+      const name = g.capital >= Math.max(1, g.count / 2);
+      if (!doubtful && !name) return;
+      const score = g.count * (1 - avg) + (name ? 0.6 : 0) + (1 - g.minP) * 0.5;
+      g.at.sort((a, b) => a.p - b.p);
+      out.push({ key: g.key, word: Object.keys(g.forms).sort((a, b) => g.forms[b] - g.forms[a])[0], count: g.count, speakers: g.speakers, name, score,
+        examples: g.at.slice(0, 3).map(({ seg, i }) => ({ segId: seg.id, speaker: seg.speaker, track: seg.track, lineStart: seg.start, lineEnd: seg.end,
+          wordStart: seg.words[i].start, wordEnd: seg.words[i].end, before: seg.words.slice(Math.max(0, i - 6), i).map((x) => x.w).join(' '), word: seg.words[i].w, after: seg.words.slice(i + 1, i + 7).map((x) => x.w).join(' ') })) });
+    });
+    out.sort((a, b) => b.score - a.score);
+    return out.slice(0, 30);
+  }
+  ipcMain.handle('mumble:wordCheck', (e, folder) => { const t = readJson(transcriptFile(folder)); return t ? { ok: true, words: candidates(t) } : { ok: false }; });
+  ipcMain.handle('mumble:wordAnswer', (e, { folder, key, action, to }) => {
+    const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
+    const file = transcriptFile(folder); const t = readJson(file); if (!t) return { ok: false, error: 'No transcript.' };
+    const fix = String(to || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (action === 'fix' && !fix) return { ok: false, error: 'Type what the word should be.' };
+    const m = loadMemory(); const spoke = {}; let changed = 0;
+    const shown = (candidates(t).find((c) => c.key === key) || { word: key }).word;
+    if (action !== 'skip') t.segments.forEach((seg) => {
+      let hit = false;
+      seg.words.forEach((w) => {
+        if (w.by || bare(w.w) !== key) return;
+        if (w.p0 == null) w.p0 = w.p;
+        if (action === 'fix') { const lead = /^[^A-Za-z0-9']*/.exec(w.w)[0]; const tail = /[^A-Za-z0-9']*$/.exec(w.w)[0]; w.was = w.w; w.w = lead + fix + tail; w.by = s.user; }
+        else w.ok = s.user;
+        w.p = 1; delete w.quiet; delete w.phantom; hit = true; changed++; spoke[seg.speaker] = true;
+      });
+      if (hit) seg.text = seg.words.map((w) => w.w).join(' ');
+    });
+    Object.keys(spoke).forEach((sp) => { if (action === 'fix') learn(m, 'fix', sp, key, fix, s.user); else learn(m, 'known', sp, key, shown, s.user); });
+    t.wordCheck = t.wordCheck || { answered: {} }; t.wordCheck.answered[key] = { action, by: s.user, at: new Date().toISOString() };
+    writeJson(file, t); if (action !== 'skip') { saveMemory(m); syncMemory().catch(() => {}); }
+    return { ok: true, changed };
   });
 
   // "This line is right as it is."
@@ -354,19 +469,19 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing first.' };
     const file = transcriptFile(folder); const t = readJson(file); if (!t) return { ok: false, error: 'No transcript.' };
     const seg = t.segments.find((x) => x.id === segId); if (!seg) return { ok: false, error: 'That line is gone.' };
-    const v = loadVocab(); let changed = false;
+    const v = loadMemory(); let changed = false;
     seg.words.forEach((w) => {
       if (w.p0 == null) w.p0 = w.p;
       if (w.quiet || w.phantom) { delete w.quiet; delete w.phantom; w.p = 1; }
       if (w.p < 0.3) {
         const k = bare(w.w);
-        if (k.length > 3 && !['okay', 'yeah', 'whoa', 'yeah'].includes(k)) { const hit = v.known.find((x) => x.word === k); if (hit) hit.count++; else v.known.push({ word: k, as: trimPunct(w.w), by: s.user, count: 1 }); changed = true; }
+        if (k.length > 3 && !['okay', 'yeah', 'whoa'].includes(k)) { learn(v, 'known', seg.speaker, k, trimPunct(w.w), s.user); changed = true; }
         w.p = 1;
       }
       w.p = 1;
     });
     seg.checked = s.user;
-    writeJson(file, t); if (changed) writeJson(vocabFile(), v);
+    writeJson(file, t); if (changed) { saveMemory(v); syncMemory().catch(() => {}); }
     return { ok: true, seg };
   });
 

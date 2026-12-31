@@ -62,3 +62,15 @@
 .mm-line .ok { all: unset; cursor: pointer; font: 600 10px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--warn); white-space: nowrap; }
 .mm-line .ok:hover { color: var(--phos); }
 .mm-line .keep { padding-top: 0; }
+
+/* word check */
+.mm-wc { flex: 1; border: 1px solid var(--phos-dim); border-radius: 8px; background: #0d100e; padding: 22px 26px; overflow-y: auto; }
+.wc-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+.wc-q { font: 600 12px var(--mono); letter-spacing: 1.5px; text-transform: uppercase; color: var(--mute); }
+.wc-word { font: 700 44px/1.2 var(--mono); color: var(--phos); text-shadow: 0 0 12px rgba(61,255,98,.35); margin: 6px 0 10px; word-break: break-word; }
+.wc-ex { display: grid; grid-template-columns: auto 84px 1fr; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.wc-ex button { padding: 5px 12px; }
+.wc-line { color: var(--mute); } .wc-line b { color: var(--ink); background: rgba(255,179,71,.16); padding: 1px 4px; border-radius: 3px; }
+.wc-act { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 22px 0 12px; }
+.wc-act input { width: 240px; }
+#mmWordBtn:disabled { opacity: .45; cursor: default; }

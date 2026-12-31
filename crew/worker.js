@@ -4,6 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 
 const PEOPLE = ["trevor", "brandon", "amanda"];
 const MAX_BODY = 4096;      // bytes per request
+const MAX_VOCAB_BODY = 65536;
 const MAX_TEXT = 1000;      // characters per message
 const KEEP_MESSAGES = 500;  // older messages are dropped
 
@@ -34,7 +35,8 @@ export default {
     const user = whoIs(request, env);
     if (!user) return json({ error: "pass not recognised" }, 401);
     const body = await request.text();
-    if (body.length > MAX_BODY) return json({ error: "too large" }, 413);
+    const path = new URL(request.url).pathname;
+    if (body.length > (path === "/vocab/sync" ? MAX_VOCAB_BODY : MAX_BODY)) return json({ error: "too large" }, 413);
     const room = env.ROOM.get(env.ROOM.idFromName("crew"));
     return room.fetch(new Request(request.url, { method: "POST", headers: { "x-user": user, "content-type": "application/json" }, body }));
   }
@@ -46,6 +48,7 @@ export class Room extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS presence (name TEXT PRIMARY KEY, seen INTEGER NOT NULL, version TEXT)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS vocab (id TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL, stored INTEGER NOT NULL, sender TEXT NOT NULL)");
   }
 
   async fetch(request) {
@@ -76,6 +79,23 @@ export class Room extends DurableObject {
       const id = this.sql.exec("SELECT MAX(id) AS id FROM messages").one().id;
       this.sql.exec("DELETE FROM messages WHERE id <= ?", id - KEEP_MESSAGES);
       return json({ message: { id, from: user, text, at: now } });
+    }
+
+    // What Mumble has learned about how each of us talks. Newest version of each entry wins.
+    if (path === "/vocab/sync") {
+      const incoming = Array.isArray(data.entries) ? data.entries.slice(0, 100) : [];
+      for (const e of incoming) {
+        if (!e || typeof e.id !== "string" || e.id.length > 120 || typeof e.at !== "number") continue;
+        const body = JSON.stringify(e);
+        if (body.length > 600) continue;
+        const have = this.sql.exec("SELECT at FROM vocab WHERE id = ?", e.id).toArray()[0];
+        if (!have || e.at > have.at) this.sql.exec("INSERT INTO vocab (id, body, at, stored, sender) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body, at = excluded.at, stored = excluded.stored, sender = excluded.sender", e.id, body, e.at, now, user);
+      }
+      const count = this.sql.exec("SELECT COUNT(*) AS n FROM vocab").one().n;
+      if (count > 20000) this.sql.exec("DELETE FROM vocab WHERE id IN (SELECT id FROM vocab ORDER BY at LIMIT ?)", count - 20000);
+      const since = Number(data.since) || 0;
+      const rows = this.sql.exec("SELECT body FROM vocab WHERE stored > ? ORDER BY stored LIMIT 2000", since).toArray();
+      return json({ now, entries: rows.map((r) => JSON.parse(r.body)) });
     }
 
     return json({ error: "not found" }, 404);

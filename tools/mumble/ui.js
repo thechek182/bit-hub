@@ -258,6 +258,86 @@
       drawHear();
     }
   }
+  function playSpan(track, from, to) {
+    const p = S.player; if (!p) return;
+    S.stopAt = to; S.oursUntil = Date.now() + 1000;
+    S.lineTrack = S.voices[track] ? track : null;
+    p.currentTime = Math.max(0, from); syncSound(); p.play();
+    const watch = () => { if (S.stopAt == null || S.player !== p) return; if (p.currentTime >= S.stopAt) { endLine(); return; } requestAnimationFrame(watch); };
+    requestAnimationFrame(watch);
+  }
+
+  // ---- what Mumble has learned, and whether it is shared ----
+  async function drawMemory(syncResult) {
+    const box = $('mmMemory'); if (!box) return;
+    const m = await api.memory(); const parts = [];
+    ['trevor', 'brandon', 'amanda'].forEach((p) => { const n = m.per[p].fixes + m.per[p].known; if (n) parts.push(cap(p) + ' ' + n); });
+    const shared = m.per.all.fixes + m.per.all.known; if (shared) parts.push('everyone ' + shared);
+    let state = '';
+    if (syncResult) {
+      if (syncResult.ok) state = ' Shared with the crew.';
+      else if (syncResult.state === 'nopass') state = ' Saved on this PC only. Connect in the hub\'s Crew tab to share it.';
+      else if (syncResult.state === 'old-service') state = ' Saved on this PC only. The crew service needs updating before it can be shared.';
+      else state = ' Saved on this PC. It will be shared when the crew service can be reached.';
+    }
+    box.textContent = (parts.length ? 'Learned so far: ' + parts.join(', ') + '.' : 'Nothing learned yet. Fixes you make are remembered for next time.') + state;
+  }
+
+  // ---- word check: a few questions about doubtful words, before going line by line ----
+  async function wordCheck(right, script, filters) {
+    const r = await api.wordCheck(S.folder);
+    const words = r.ok ? r.words : [];
+    const btn = $('mmWordBtn'); if (btn) { btn.textContent = 'Word check' + (words.length ? ' (' + words.length + ')' : ''); btn.disabled = !words.length; }
+    return words;
+  }
+  function showWordCheck(words, right, script, filters, auto) {
+    const old = right.querySelector('.mm-wc'); if (old) old.remove();
+    if (!words.length) { script.hidden = false; filters.hidden = false; return; }
+    script.hidden = true; filters.hidden = true;
+    const panel = el('div', 'mm-wc'); right.appendChild(panel);
+    let at = 0; let fixed = 0; let confirmed = 0;
+    const done = async () => { panel.remove(); script.hidden = false; filters.hidden = false; const sr = await api.sync(); const again = await api.load(S.folder); if (again.ok) { showTranscript(again, true); note((fixed + confirmed) ? 'Word check done: ' + fixed + ' corrected, ' + confirmed + ' confirmed. Mumble will remember them.' : ''); } drawMemory(sr); };
+    const draw = () => {
+      panel.innerHTML = '';
+      if (at >= words.length) { done(); return; }
+      const w = words[at];
+      const top = el('div', 'wc-top');
+      top.appendChild(el('span', 'hint', 'Word check: question ' + (at + 1) + ' of ' + words.length));
+      const skipAll = el('button', 'link', 'Skip the rest and go to the transcript'); skipAll.addEventListener('click', done); top.appendChild(skipAll);
+      panel.appendChild(top);
+      panel.appendChild(el('div', 'wc-q', w.name ? 'Is this a name Mumble should know?' : 'Did Mumble hear this word right?'));
+      panel.appendChild(el('div', 'wc-word', w.word));
+      const who = Object.keys(w.speakers).map((k) => cap(k) + ' ' + w.speakers[k]).join(', ');
+      panel.appendChild(el('div', 'hint', 'Heard ' + w.count + (w.count === 1 ? ' time' : ' times') + ' (' + who + '). Listen to where it came up:'));
+      w.examples.forEach((x) => {
+        const row = el('div', 'wc-ex');
+        const play = el('button', 'ghost', 'Play'); play.addEventListener('click', () => playSpan(x.track, Math.max(x.lineStart, x.wordStart - 1.5), Math.min(x.lineEnd + 0.12, x.wordEnd + 1.2)));
+        row.appendChild(play);
+        row.appendChild(el('span', 'spk ' + x.speaker, cap(x.speaker)));
+        const t = el('span', 'wc-line'); t.appendChild(document.createTextNode((x.before ? '... ' + x.before + ' ' : ''))); t.appendChild(el('b', null, x.word)); t.appendChild(document.createTextNode(x.after ? ' ' + x.after + ' ...' : '')); row.appendChild(t);
+        panel.appendChild(row);
+      });
+      const act = el('div', 'wc-act');
+      const yes = el('button', null, 'That is right');
+      const input = el('input'); input.type = 'text'; input.placeholder = 'It should be...'; input.maxLength = 80;
+      const fixB = el('button', 'ghost', 'Fix it everywhere'); const skip = el('button', 'ghost', 'Not sure, skip');
+      const msg = el('span', 'msg');
+      const answer = async (action) => {
+        const x = await api.wordAnswer({ folder: S.folder, key: w.key, action, to: input.value });
+        if (!x.ok) { msg.textContent = x.error; return; }
+        if (action === 'fix') fixed++; if (action === 'right') confirmed++;
+        at++; draw();
+      };
+      yes.addEventListener('click', () => answer('right')); fixB.addEventListener('click', () => answer('fix')); skip.addEventListener('click', () => answer('skip'));
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') answer('fix'); });
+      act.appendChild(yes); act.appendChild(input); act.appendChild(fixB); act.appendChild(skip); act.appendChild(msg);
+      panel.appendChild(act);
+      panel.appendChild(el('div', 'hint', 'Your answer is applied to every place this word appears, and remembered for ' + (Object.keys(w.speakers).length > 1 ? 'everyone' : cap(Object.keys(w.speakers)[0])) + ' on future recordings.'));
+      if (auto && w.examples[0]) { /* the first example is not auto-played; the person presses Play */ }
+    };
+    draw();
+  }
+
   function visible(seg) {
     if (S.filter === 'unsure' && !lineNeedsCheck(seg)) return false;
     if (S.filter === 'reactions' && !isReaction(seg)) return false;
@@ -272,7 +352,7 @@
     S.data.segments.forEach((seg) => { const v = visible(seg); S.rows[seg.id].hidden = !v; if (v) shown++; });
     $('mmShown').textContent = shown === S.data.segments.length ? '' : shown + ' of ' + S.data.segments.length + ' lines';
   }
-  function showTranscript(r) {
+  function showTranscript(r, afterWordCheck) {
     Object.keys(S.voices || {}).forEach((k) => S.voices[k].pause());
     S.data = r.transcript; S.kept = r.kept || {}; S.rows = {}; S.filter = 'all'; S.query = ''; S.voices = {};
     const b = body(); b.innerHTML = '';
@@ -287,7 +367,9 @@
     const who = Object.keys(S.data.speakers).map((k) => cap(S.data.speakers[k]) + ' on track ' + (Number(k) + 1)).join(', ');
     left.appendChild(el('div', 'mm-legend', who + '. ' + (S.data.device === 'cuda' ? 'Graphics card' : 'Processor') + ', ' + (S.data.model === 'small.en' ? 'Fast' : 'Best') + ' quality. Underlined words are ones Mumble was unsure of. Click a line to edit it. Click a time to hear just that line, with only that person\'s voice. Use the play button under the video to keep playing.'));
     if (S.data.model === 'small.en' && S.data.device === 'cuda') left.appendChild(el('div', 'msg', 'This was transcribed on Fast. On this PC, Best gets several times fewer words wrong. Use "Transcribe again" and choose Best.'));
+    const mem = el('div', 'mm-legend'); mem.id = 'mmMemory'; left.appendChild(mem);
     const actions = el('div', 'mm-bar');
+    const wcb = el('button', null, 'Word check'); wcb.id = 'mmWordBtn'; wcb.disabled = true; actions.appendChild(wcb);
     const again = el('button', 'ghost', 'Transcribe again'); const srt = el('button', 'ghost', 'Export subtitles'); const txt = el('button', 'ghost', 'Export script');
     actions.appendChild(again); actions.appendChild(srt); actions.appendChild(txt); left.appendChild(actions);
     again.addEventListener('click', () => { const edited = S.data.segments.filter((x) => x.edits || x.checked).length; if (edited && !confirm('Transcribing again replaces this transcript, including the ' + edited + (edited === 1 ? ' line' : ' lines') + ' you have edited or checked.\n\nWord fixes Mumble has learned are kept and re-applied. A copy of this transcript is saved as transcript.previous.json.\n\nGo ahead?')) return; const p = S.projects.find((x) => x.folder === S.folder); if (p && p.recordings.length) showTracks(p, S.data.source && p.recordings.includes(S.data.source) ? S.data.source : p.recordings[0]); else note('The recording is no longer in the source folder.'); });
@@ -328,6 +410,11 @@
     script.appendChild(frag); right.appendChild(script); work.appendChild(right); b.appendChild(work);
     drawStats();
     loadVoices(r);
+    drawMemory(); api.sync().then(drawMemory);
+    wordCheck(right, script, filters).then((words) => {
+      wcb.onclick = async () => showWordCheck(await wordCheck(right, script, filters), right, script, filters);
+      if (words.length && !afterWordCheck && !(S.data.wordCheck && Object.keys(S.data.wordCheck.answered || {}).length)) showWordCheck(words, right, script, filters, true);
+    });
     if (player) {
       const starts = S.data.segments.map((s) => s.start); let last = [];
       const mine = () => Date.now() < (S.oursUntil || 0);

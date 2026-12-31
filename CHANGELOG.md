@@ -1,5 +1,13 @@
 # BiT Hub changelog
 
+## 0.6.0 - 2026-12-30
+- Mumble 0.7.0. Checking now happens in stages, as Trevor asked.
+- Stage 1, transcribe. Stage 2, word check: Mumble asks about the doubtful longer words and likely names one at a time, with up to three places to listen. "That is right", or type what it should be, or skip. One answer fixes every place the word appears.
+- Stage 3, the line-by-line check, with whatever is left.
+- What Mumble learns is now kept per person. A fix made on Brandon's lines is remembered as how Brandon gets misheard. If the same thing is learned for a second person it becomes a word for everyone.
+- Learning is shared between our PCs through the crew service, so a fix Brandon makes helps Trevor's next transcript. Needs the crew service updated once: run "Set up Crew.bat" again.
+- Under the video, Mumble shows how much it has learned for each of us and whether it is shared.
+
 ## 0.5.5 - 2026-12-30
 - Mumble 0.6.1. It remembers the project you last worked on and opens it next time.
 - "Open folder" next to the project picker opens that project's folder, where the recording and transcript are kept.
