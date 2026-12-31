@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('hub', {
   listProjects: () => ipcRenderer.invoke('projects:list'),
   createProject: (name) => ipcRenderer.invoke('projects:create', name),
   openProject: (folder) => ipcRenderer.invoke('projects:open', folder),
+  openTool: (id) => ipcRenderer.invoke('tools:open', id),
   listTools: () => ipcRenderer.invoke('tools:list'),
   changelog: () => ipcRenderer.invoke('changelog:get')
 });

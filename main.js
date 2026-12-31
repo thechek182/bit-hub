@@ -190,6 +190,26 @@ ipcMain.handle('projects:open', (e, folder) => {
   shell.openPath(dir); return { ok: true };
 });
 ipcMain.handle('tools:list', () => readJson(path.join(__dirname, 'tools', 'registry.json')) || { stages: [], tools: [] });
+// Each tool opens in its own window.
+const toolWindows = {};
+ipcMain.handle('tools:open', (e, id) => {
+  const reg = readJson(path.join(__dirname, 'tools', 'registry.json')) || { tools: [] };
+  const tool = reg.tools.find((t) => t.id === id && t.status === 'ready');
+  if (!tool) return { ok: false };
+  const open = toolWindows[id];
+  if (open && !open.isDestroyed()) { if (open.isMinimized()) open.restore(); open.focus(); return { ok: true }; }
+  const win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1000, minHeight: 640,
+    backgroundColor: '#151a17', title: tool.name, autoHideMenuBar: true,
+    icon: path.join(__dirname, 'tools', id, 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  if (process.platform === 'win32') { try { win.setAppDetails({ appId: 'com.bitstuff.bithub.' + id }); } catch (err) { /* cosmetic only */ } }
+  win.loadFile(path.join(__dirname, 'tools', id, 'window.html'));
+  win.on('closed', () => { delete toolWindows[id]; });
+  toolWindows[id] = win;
+  return { ok: true };
+});
 ipcMain.handle('changelog:get', () => {
   try { return fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8'); } catch (e) { return ''; }
 });

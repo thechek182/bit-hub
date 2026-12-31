@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.5.0 - 2026-12-30
+- Tools now open in their own window. BiT Hub is the launcher; Mumble opens as its own program with its own title and icon, and no hub sidebar.
+- Mumble 0.2.0: full-window layout with a larger video and a wider script.
+- The Tools screen shows each built tool's icon. Clicking a built tool opens it.
+
 ## 0.4.1 - 2026-12-30
 - Mumble 0.1.1. Setup is now one click with nothing to install yourself. Mumble downloads its own private copy of Python and the speech engine. Nothing else on the PC is changed.
 - If that download is blocked, Mumble looks for a Python already on the PC and uses it.

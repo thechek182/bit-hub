@@ -217,13 +217,14 @@
       const t = el('button', 't', clock(seg.start)); t.title = 'Play from here';
       t.addEventListener('click', () => { if (S.player) { S.player.currentTime = Math.max(0, seg.start - 0.15); S.player.play(); } });
       row.appendChild(t);
-      row.appendChild(el('span', 'who ' + seg.speaker, cap(seg.speaker)));
+      row.appendChild(el('span', 'spk ' + seg.speaker, cap(seg.speaker)));
       row.appendChild(el('span', 'txt'));
       const k = el('button', 'keep', S.kept[seg.id] ? 'Kept' : 'Keep'); k.title = 'Mark this line as must-keep. It goes in the cut no matter what.';
       k.addEventListener('click', async () => { const x = await api.toggleKeep({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error || 'Could not save.'); return; } if (x.kept) S.kept[seg.id] = x.by; else delete S.kept[seg.id]; row.classList.toggle('kept', x.kept); k.textContent = x.kept ? 'Kept' : 'Keep'; drawStats(); });
       row.appendChild(k);
       fillWords(row, seg); S.rows[seg.id] = row; frag.appendChild(row);
     });
+    if (!S.data.segments.length) frag.appendChild(el('div', 'empty', 'Mumble did not find any speech on the tracks you tagged. Use "Transcribe again" to check who is on each track.'));
     script.appendChild(frag); right.appendChild(script); work.appendChild(right); b.appendChild(work);
     drawStats();
     if (player) {

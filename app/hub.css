@@ -109,3 +109,15 @@ td.name { font-weight: 600; }
 .tile.open:hover { border-color: var(--phos); }
 .tile.open .t { color: var(--phos); }
 [hidden] { display: none !important; }
+
+.tile .ticon { width: 34px; height: 34px; float: right; margin: -2px -2px 0 8px; }
+/* a tool in its own window */
+body.toolwin { overflow: hidden; display: flex; flex-direction: column; height: 100vh; background: var(--glass); padding: 16px 22px 18px; }
+body.toolwin::after { content: ""; position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.1) 2px 3px); }
+.tw-top { display: grid; grid-template-columns: auto 1fr auto; gap: 28px; align-items: center; margin: 0 0 10px; padding-bottom: 12px; }
+.tw-pick { display: flex; align-items: center; gap: 10px; }
+.tw-pick label { font: 600 11px var(--mono); letter-spacing: 1.5px; text-transform: uppercase; color: var(--mute); }
+.tw-pick select { width: auto; min-width: 260px; max-width: 460px; }
+.tw-who { color: var(--mute); font-size: 12px; text-align: right; }
+.tw-note { min-height: 20px; margin-bottom: 6px; }
+.tw-body { flex: 1; min-height: 0; overflow: auto; }
