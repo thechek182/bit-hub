@@ -18,7 +18,7 @@
     S.folder = sel.value || null; open();
   }
   function explain(title, text, button, fn) { const box = el('div', 'empty ls-start'); box.appendChild(el('h2', null, title)); box.appendChild(el('div', null, text)); if (button) { const b = el('button', null, button); b.addEventListener('click', fn); box.appendChild(b); } body().innerHTML = ''; body().appendChild(box); }
-  async function draft() { note(''); const r = await api.draft(S.folder); if (!r.ok) { note(r.error); return; } await refresh(); }
+  async function draft(say) { note(''); const r = await api.draft(S.folder, say && say.text !== undefined ? say : undefined); if (!r.ok) { note(r.error); return; } await refresh(); }
   function play(a, b, done) { const p = S.player; if (!p) return; const my = ++S.playId; p.currentTime = Math.max(0, a); p.play().catch(() => {}); const w = () => { if (S.playId !== my) return; if (p.currentTime >= b || p.ended) { p.pause(); if (done) done(); return; } requestAnimationFrame(w); }; requestAnimationFrame(w); }
   function playAll(list) { let k = 0; const next = () => { if (k >= list.length) return; const x = list[k++]; play(x.start, x.end, next); }; next(); }
 
@@ -28,7 +28,14 @@
     if (!p) return explain('No project yet', 'In the BiT Hub window, go to Projects and pick a project. Then come back.');
     const r = await api.load(p.folder);
     if (!r.hasTranscript) return explain('Run BiT Sense on "' + p.name + '" first', 'Story Board lays out the whole recording before anything is picked. It needs to know what is in it.');
-    if (!r.board) return explain('Lay out "' + p.name + '"', 'Story Board comes first. It breaks the whole recording into sections, each with a purpose, and then picks moments to fit the length you want.' + (r.hasScenes ? ' The first draft is made by simple rules from the scene log. Ask Claude to write a better one, or change it yourself.' : ' There is no scene log yet, so the draft will be one big section. Ask Claude for the scene log first for a much better board.'), 'Make a first draft', draft);
+    if (!r.board) { // Goals first. Say what the episode is, then the outline is made for it.
+      const box = el('div', 'empty ls-start sb-first'); box.appendChild(el('h2', null, 'What is "' + p.name + '" going to be?'));
+      box.appendChild(el('div', null, 'Start with the goal, not the clips. Say what this episode is for, how long, what to play up and what to keep short. The outline, the picks and the ideas are all made to serve it. You can keep adding to it afterwards.'));
+      const t = el('textarea'); t.rows = 6; t.placeholder = 'A stupid 12-minute run through a silly game. Lean on the running gags and the janky characters. Fast through the cutscenes...'; box.appendChild(t);
+      const b = el('button', null, 'Create the outline'); b.addEventListener('click', () => draft({ text: t.value })); box.appendChild(b);
+      if (!r.hasScenes) box.appendChild(el('div', 'hint', 'There is no scene log yet, so the outline will be one big section. Ask Claude for the scene log first for a much better board.'));
+      body().innerHTML = ''; body().appendChild(box); S.tab = 'outline'; return; }
+    const dd = r.board.direction || {}; if (!S.tabSet) { S.tab = dd.kind || (dd.entries || []).some((x) => x.by !== 'claude') ? 'outline' : 'goals'; S.tabSet = true; }
     show(r, p);
   }
 
@@ -102,7 +109,7 @@
         c.appendChild(row);
       });
       const box = el('div', 'sb-entry new'); box.appendChild(el('div', 'who', cap(who))); const t = el('textarea'); t.rows = 3; t.id = 'sbDirAdd'; t.placeholder = dir.entries.length ? 'Add your own context. What is missing, what you would change, what this episode is really about.' : 'What is the point of this episode? What should it play up?'; box.appendChild(t);
-      const go = el('button', null, 'Add to the direction'); go.addEventListener('click', () => { const v = t.value.trim(); if (!v) { t.focus(); return; } dir.entries.push({ by: who, text: v }); save(); }); box.appendChild(go); c.appendChild(box);
+      const go = el('button', null, 'Add to the direction'); go.addEventListener('click', () => { const v = t.value.trim(); if (!v) { t.focus(); return; } dir.entries.push({ by: who, text: v }); save(); note('Added. Keep going if there is more. When you are done, have the board reworked to match.'); }); box.appendChild(go); c.appendChild(box);
       c.appendChild(el('h3', 'gap', 'Every episode has')); const stdRow = el('div', 'wt-btns');
       [['intro', 'the brand intro'], ['outro', 'the outro']].forEach(([w, name]) => { const hasIt = D.sections.some((s) => s.standard === w); const bt = el('button', 'ghost', hasIt ? cap(name) + ' is on the board' : 'Add ' + name); bt.disabled = hasIt; bt.addEventListener('click', () => { addStd(w); save(); }); stdRow.appendChild(bt); }); c.appendChild(stdRow);
       return c;
@@ -194,6 +201,9 @@
       const noteCount = (D.notes || []).length + D.sections.reduce((n, s) => n + (s.notes || []).length + s.flags.length, 0);
       tabs.innerHTML = ''; TABS.forEach(([id, name]) => { const count = id === 'ideas' ? open : id === 'notes' ? noteCount : id === 'outline' ? D.sections.length : 0; const bt = el('button', 'sb-tab' + (S.tab === id ? ' on' : ''), name + (count ? '  ' + count : '')); bt.addEventListener('click', () => { S.tab = id; draw(); list.scrollTop = 0; }); tabs.appendChild(bt); });
       list.innerHTML = '';
+      const dch = Date.parse((D.direction || {}).changedAt || '') || 0, shaped = Date.parse(D.shapedAt || '') || 0;
+      if (dch && dch > shaped) { const bn = el('div', 'sb-banner'); bn.appendChild(el('span', null, shaped ? 'The direction changed after this board was shaped. Keep adding if you have more, then have the board reworked to match.' : 'The direction is in. The outline here was made by simple rules and does not follow it yet. Have the board reworked to match.'));
+        const cp = el('button', null, 'Copy the message for Claude'); cp.addEventListener('click', async () => { const msg = 'Read the AI Handbook again if it has changed. Then rework the story board for "' + p.name + '" against everything in Episode goals: the sections and their order, which moments are in with a reason for each, and new ideas. Tell me what you changed.'; try { await navigator.clipboard.writeText(msg); note('Copied. Paste it into your Claude chat. When Claude is done, this board updates by itself.'); } catch (e) { note('Could not copy. Tell your Claude chat: rework the story board for "' + p.name + '" against the Episode goals.'); } }); bn.appendChild(cp); list.appendChild(bn); }
       if (S.tab === 'goals') list.appendChild(goalsTab());
       else if (S.tab === 'ideas') ideasTab(list);
       else if (S.tab === 'notes') notesTab(list);

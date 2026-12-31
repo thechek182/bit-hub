@@ -1,5 +1,12 @@
 # BiT Hub changelog
 
+## 0.23.0 - 2026-12-31
+- Story Board 0.6.0: the goals come first. A new board starts by asking what the episode is going to be, and the outline is made after that.
+- The direction stays open. Add to it any time; the box clears and your entry joins the list. When it has changed since the board was shaped, a banner says so and gives you a message to copy to Claude, who reworks the outline, the picks and the ideas to match.
+- Making a new draft no longer loses the direction.
+- BiT Form 0.1.2 shows "Needs Claude" when the direction has moved on from the board.
+- AI Handbook version 10: how Claude reworks a board when the direction changes.
+
 ## 0.22.0 - 2026-12-31
 - Story Board 0.5.0, a rethink of the screen. The outline is now a strip of one-line sections: name, a bar showing length against its aim, and small tags for what is waiting. Click one to open it. A note about a clip sits on that clip, not in a pile above the list. Renaming, the stretch of recording and the length are behind "Change this section".
 - Episode goals: the direction is now a running list anyone adds to. Claude's read is the first entry; type your own under it, and edit or remove any of them.

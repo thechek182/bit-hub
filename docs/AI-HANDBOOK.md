@@ -1,6 +1,6 @@
 # BiT Hub AI Handbook
 
-Version 9, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
+Version 10, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
 
 ## What this is
 
@@ -156,6 +156,7 @@ When the person asks you to lay out or rework the video ("make it shorter", "ope
 ```
 
 - **`direction` is the point of the episode, and it comes before everything else.** Read every entry first. Every pick, every cut and the order of the sections must serve all of it, and where a person's entry disagrees with yours, the person's wins. `kind` belongs to the person: never set it. You add to the direction by appending one entry with `"by": "claude"`; never edit or remove anyone else's entry. If no person has chosen a kind or written an entry, add your read and tell the person to open "Episode goals" and answer it. Do not pick moments by judgement for an episode no person has given a direction.
+- **Reworking the board.** The person adds to the direction whenever they like, and then asks you to rework the board. `direction.changedAt` is when it last changed; `shapedAt` (top level) is when the board was last shaped for it. When you rework: read every entry again, redo the sections and their order, the picks with reasons, and the ideas; keep every person's `must`, `removed`, notes and answered ideas; then set `"shapedAt"` to the current time and `"draftedBy": "claude"`. If `changedAt` is later than `shapedAt`, the board is out of date and that is your job.
 - **Picking is a judgement, not a score.** When you pick, read the transcript and look at the stills for each candidate, and ask what the viewer feels: is the laugh real, does the reaction have its cause in the clip, does it serve the direction? For every moment you put in, write one plain sentence in the section's `why` map: `"why": { "mark-18467": "First Stone Cold sighting. Every later one calls back to this." }`. The person sees it next to the clip.
 - **Order is not recording order.** A moment from the end can open the episode as a tease. Give it its own section at the top, and say so with a `Foreshadow` idea.
 - Sections with `"standard": "intro"` and `"standard": "outro"` are the brand intro and the outro. Every episode has both. Leave them where they are.

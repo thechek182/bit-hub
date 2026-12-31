@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 
-const TOOL_VERSION = '0.1.1';
+const TOOL_VERSION = '0.1.2';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -30,6 +30,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
       ok: true, transcriptAt: when(L('transcript.json')), scenes: fs.existsSync(L('scenes.json')),
       board: board ? { at: when(L('storyboard.json')), sections: secs.length, toMake: secs.filter((s) => s.from == null).length, goal: board.goal || null, draftedBy: board.draftedBy || null,
         direction: dir.kind || dir.point || (dir.entries || []).some((x) => x.by !== 'claude') ? [dir.kind, ((dir.entries || []).length ? dir.entries.length + ((dir.entries || []).length === 1 ? ' note' : ' notes') + ' on the direction' : dir.point)].filter(Boolean).join('. ') : null, proposal: !!dir.proposal || (dir.entries || []).some((x) => x.by === 'claude'),
+        stale: (Date.parse(dir.changedAt || '') || 0) > (Date.parse(board.shapedAt || '') || 0),
         fittedAt: board.fitted ? Date.parse(board.fitted.at) || 0 : 0, reasons: secs.reduce((n, s) => n + Object.keys(s.why || {}).length, 0),
         picked: secs.reduce((n, s) => n + (s.added || []).length + (s.must || []).length, 0),
         ideasOpen: (board.ideas || []).filter((i) => i.status === 'open').length, ideasUsed: (board.ideas || []).filter((i) => i.status === 'yes').length } : null,
@@ -47,7 +48,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     if (!B || !M || M.at < d.transcriptAt - 1000) return { state: 'run', text: 'Ready to be run' };
     if (B.goal && !B.reasons && (!B.fittedAt || M.at > B.fittedAt + 1000)) return { state: 'run', text: 'Ready to be run' };
     if (!B.direction) return { state: 'you', text: 'Needs the direction' };
-    if (!B.reasons) return { state: 'claude', text: 'Waiting on Claude' };
+    if (!B.reasons || B.stale) return { state: 'claude', text: 'Waiting on Claude' };
     if (B.ideasOpen) return { state: 'you', text: B.ideasOpen + ' ideas to answer' };
     if (!d.sent || d.sent.at < B.at - 1000) return { state: 'you', text: 'Ready to send' };
     if (d.renders.newest < d.sent.at) return { state: 'you', text: 'Ready to make' };

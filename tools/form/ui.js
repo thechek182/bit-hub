@@ -34,6 +34,7 @@
       !ready ? 'waiting' : (M && !stale ? 'done' : 'ready'), M ? (stale ? 'The transcript changed since Marker last looked. It should look again. Your decisions are kept.' : M.found + ' moments found.') : 'A few seconds.', { run: () => hub.marker.find(S.folder) });
     const fresh = B && M && B.fittedAt && M.at <= B.fittedAt + 1000;
     const pick = !B || !M ? ['waiting', 'Needs the outline and the moments.']
+      : B.reasons && B.stale ? ['claude', 'The direction changed after Claude shaped the board. Open Story Board and copy the message for Claude.']
       : B.reasons ? ['done', 'Picked by judgement: ' + B.reasons + ' clips carry a reason.']
       : !B.goal ? ['you', 'Type the length you want in Story Board, next to "Aim for".']
       : !fresh ? ['ready', B.fittedAt ? 'Marker found new moments since the last pick. Fit again.' : 'A first pick by score, to fit ' + clock(B.goal) + '. It is a placeholder until Claude picks.']

@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.5.0';
+const TOOL_VERSION = '0.6.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -137,11 +137,13 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
       if (dir.point) dir.entries.push({ by: dir.setBy || 'someone', text: dir.point + (dir.playUp ? '\n\nPlay up: ' + dir.playUp : '') + (dir.playDown ? '\n\nPlay down: ' + dir.playDown : '') }); }
     return dir; };
   const stamp = () => ({ formatVersion: 2, layer: 'storyboard', addedBy: 'story board' });
-  ipcMain.handle('storyboard:draft', (e, folder) => {
+  ipcMain.handle('storyboard:draft', (e, folder, say) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const r = draft(folder);
     const old = readJson(board(folder)); if (old) { try { fs.copyFileSync(board(folder), board(folder).replace(/\.json$/, '.previous.json')); } catch (err) { /* keep going */ } }
     const d = Object.assign(stamp(), { draftedBy: 'rules', created: new Date().toISOString(), editedBy: null, summary: null, goal: (old && old.goal) || null, notes: (old && old.notes) || [], ideas: [], sections: r.sections });
+    // The direction outlives any draft. What was typed on the way in becomes its first entry.
+    d.direction = seeDirection(old && old.direction); if (say && String(say.text || say.kind || '').trim()) { if (say.kind) d.direction.kind = String(say.kind).slice(0, 60); if (String(say.text || '').trim()) d.direction.entries.push({ by: s.user, text: String(say.text).trim().slice(0, 2000) }); d.direction.changedAt = new Date().toISOString(); }
     suggest(folder, d); writeJson(board(folder), d);
     return { ok: true };
   });
@@ -167,7 +169,8 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     d.sections = (sections || []).map((x) => { const from = num(x.from), to = num(x.to); const rec = from != null && to != null && to > from;
       return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, title: String(x.title || '').slice(0, 80), purpose: String(x.purpose || '').slice(0, 600), from: rec ? from : null, to: rec ? to : null, target: num(x.target), notes: x.notes || [], bridge: x.bridge || null, removed: ids(x.removed), must: ids(x.must), added: ids(x.added), fitOut: ids(x.fitOut), extra: x.extra || [] }; });
     if (goal !== undefined) d.goal = num(goal);
-    if (direction) { const keep = d.direction && d.direction.proposal; d.direction = { kind: String(direction.kind || '').slice(0, 60), entries: (direction.entries || []).map((x) => ({ by: String(x.by || s.user), text: String(x.text || '').slice(0, 2000) })).filter((x) => x.text) }; if (keep) d.direction.proposal = keep; }
+    if (direction) { const was = seeDirection(d.direction); const keep = d.direction && d.direction.proposal; const sig = (x) => JSON.stringify([x.kind || '', (x.entries || []).map((y) => y.text)]); const changedAt = d.direction && d.direction.changedAt; d.direction = { kind: String(direction.kind || '').slice(0, 60), entries: (direction.entries || []).map((x) => ({ by: String(x.by || s.user), text: String(x.text || '').slice(0, 2000) })).filter((x) => x.text) }; if (keep) d.direction.proposal = keep;
+      d.direction.changedAt = sig(was) !== sig(d.direction) ? new Date().toISOString() : changedAt; }      // so the board knows it was shaped for an older direction
     if (notes) d.notes = notes.map((n) => ({ text: String(n.text || '').slice(0, 400), by: n.by || s.user })).filter((n) => n.text);
     if (ideas) d.ideas = ideas.map((i) => ({ id: String(i.id), kind: String(i.kind || 'Idea').slice(0, 30), section: i.section || null, text: String(i.text || '').slice(0, 600), by: i.by || s.user, status: ['open', 'yes', 'no'].includes(i.status) ? i.status : 'open' })).filter((i) => i.text);
     d.editedBy = s.user; d.editedAt = new Date().toISOString(); writeJson(board(folder), d); return { ok: true };

@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld('hub', {
     remember: (folder) => ipcRenderer.invoke('storyboard:remember', folder),
     projects: () => ipcRenderer.invoke('storyboard:projects'),
     load: (folder) => ipcRenderer.invoke('storyboard:load', folder),
-    draft: (folder) => ipcRenderer.invoke('storyboard:draft', folder),
+    draft: (folder, say) => ipcRenderer.invoke('storyboard:draft', folder, say),
     save: (o) => ipcRenderer.invoke('storyboard:save', o),
     fit: (folder) => ipcRenderer.invoke('storyboard:fit', folder),
     send: (folder) => ipcRenderer.invoke('storyboard:send', folder)
