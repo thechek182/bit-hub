@@ -10,6 +10,7 @@
 
   const body = () => $('mmBody');
   function note(text) { $('mmNote').textContent = text || ''; }
+  function saved() { const b = $('mmSaved'); if (b) b.textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
 
   async function refresh() {
     const st = await api.status(); S.engine = st.engine;
@@ -138,8 +139,8 @@
   // ---- the transcript ----
   function stats() {
     const segs = S.data.segments; let words = 0, unsure = 0;
-    segs.forEach((s) => s.words.forEach((w, i) => { words++; if (needsCheck(w, s, i)) unsure++; }));
-    return { lines: segs.length, words, unsure, kept: Object.keys(S.kept).length };
+    segs.forEach((s) => { if (s.kind === 'bleed') return; s.words.forEach((w, i) => { words++; if (needsCheck(w, s, i)) unsure++; }); });
+    return { lines: segs.filter((s) => s.kind !== 'bleed').length, words, unsure, kept: Object.keys(S.kept).length };
   }
   function drawStats() {
     const st = stats(); const box = $('mmStats'); box.innerHTML = '';
@@ -159,7 +160,7 @@
   // - a word with no sound near it counts unless the model was very sure
   // - a phrase speech models are known to invent always counts
   const needsCheck = (w, seg, i) => {
-    if (w.by || !seg || seg.kind !== 'speech' || isFiller(w)) return false;
+    if (w.by || w.ok || w.bleed || !seg || seg.kind !== 'speech' || isFiller(w)) return false;
     if (w.phantom) return true;
     if (w.p < (i === 0 ? CHECK.firstWordBelow : CHECK.otherWordsBelow)) return true;
     return !!(w.quiet && w.p < CHECK.quietUnlessAbove);
@@ -171,11 +172,11 @@
     const txt = row.querySelector('.txt'); txt.innerHTML = '';
     const kind = seg.kind !== 'speech' ? seg.kind : (isReaction(seg) ? 'reaction' : null);
     row.classList.toggle('reaction', kind === 'reaction');
-    if (kind) txt.appendChild(el('span', 'tag2', kind));
-    if (seg.overlap) txt.appendChild(el('span', 'tag2', 'talking over'));
+    if (kind) txt.appendChild(el('span', 'tag2', kind === 'bleed' ? 'mic bleed' : kind));
+    if (seg.overlap && seg.kind !== 'bleed') txt.appendChild(el('span', 'tag2', 'talking over'));
     seg.words.forEach((w, i) => {
       const soft = w.p < 0.3 && isFiller(w); const chk = needsCheck(w, seg, i);
-      const sp = el('span', 'w' + (chk ? ' unsure' : '') + (soft ? ' soft' : '') + (w.by ? ' fixed' : '') + (w.auto ? ' auto' : ''), w.w);
+      const sp = el('span', 'w' + (chk ? ' unsure' : '') + (w.bleed ? ' bleedw' : '') + (soft ? ' soft' : '') + (w.by ? ' fixed' : '') + (w.auto ? ' auto' : ''), w.w);
       sp.title = w.by ? 'Changed by ' + cap(w.by) + (w.was ? ' (was "' + w.was + '")' : '') : (w.auto ? 'Corrected automatically from an earlier fix (was "' + w.was + '")' : (chk && w.phantom ? 'Speech software is known to invent this phrase when it hears noise. It was probably not said.' : chk && w.quiet ? 'There is no sound at this point on ' + cap(seg.speaker) + '\'s track. This word may not have been said.' : chk ? 'Mumble is not sure about this word.' : (soft ? 'Unclear, but it is just a filler word.' : '')));
       sp.dataset.i = i;
       txt.appendChild(sp); txt.appendChild(document.createTextNode(' '));
@@ -200,7 +201,7 @@
       const r = await api.editLine({ folder: S.folder, segId: seg.id, text: next });
       if (!r.ok) { note(r.error); fillWords(row, seg); return; }
       if (r.removed) { row.remove(); delete S.rows[seg.id]; S.data.segments = S.data.segments.filter((x) => x.id !== seg.id); drawStats(); note('Line deleted.'); return; }
-      Object.assign(seg, r.seg); fillWords(row, seg);
+      Object.assign(seg, r.seg); fillWords(row, seg); saved();
       (r.others || []).forEach((o) => { const mine = S.data.segments.find((x) => x.id === o.id); if (mine) { Object.assign(mine, o); fillWords(S.rows[o.id], mine); } });
       drawStats();
       const n = (r.others || []).length;
@@ -342,7 +343,7 @@
       panel.appendChild(el('div', 'wc-q', w.watched ? 'This word has needed different answers before' : (w.name ? 'Is this a name Mumble should know?' : 'Did Mumble hear this word right?')));
       panel.appendChild(el('div', 'wc-word', w.word));
       const who = Object.keys(w.speakers).map((k) => cap(k) + ' ' + w.speakers[k]).join(', ');
-      panel.appendChild(el('div', 'hint', 'Heard ' + w.count + (w.count === 1 ? ' time' : ' times') + ' (' + who + ').' + (w.watched && w.watched.length ? ' Before, it was sometimes "' + w.watched.join('", "') + '".' : '') + ' Each place has its own box. Leave a box alone if the word is right there.'));
+      panel.appendChild(el('div', 'hint', 'Heard ' + w.count + (w.count === 1 ? ' time' : ' times') + ' (' + who + ').' + (w.watched && w.watched.length ? ' Before, it was sometimes "' + w.watched.join('", "') + '".' : '') + (w.more > 0 ? ' Showing the ' + w.places.length + (w.places.length === 1 ? ' place' : ' places') + ' it was least sure of.' : '') + ' Each place has its own box. Leave a box alone if the word is right there.'));
 
       // one change for every place at once
       const bulk = el('div', 'wc-act');
@@ -371,7 +372,7 @@
       save.addEventListener('click', async () => {
         const r = await api.wordAnswer({ folder: S.folder, key: w.key, answers: boxes.map((b) => ({ segId: b.x.segId, index: b.x.index, to: b.input.value })) });
         if (!r.ok) { msg.textContent = r.error; return; }
-        fixed += r.changed; confirmed += r.kept; at++; draw();
+        fixed += r.changed; confirmed += r.kept; saved(); at++; draw();
       });
       skip.addEventListener('click', async () => { await api.wordAnswer({ folder: S.folder, key: w.key, skip: true }); at++; draw(); });
       act.appendChild(save); act.appendChild(skip); act.appendChild(msg);
@@ -385,7 +386,9 @@
     if (S.filter === 'unsure' && !lineNeedsCheck(seg)) return false;
     if (S.filter === 'reactions' && !isReaction(seg)) return false;
     if (S.filter === 'kept' && !S.kept[seg.id]) return false;
-    if (S.filter === 'sounds' && seg.kind === 'speech') return false;
+    if (S.filter === 'sounds' && (seg.kind === 'speech' || seg.kind === 'bleed')) return false;
+    if (S.filter === 'bleed' && seg.kind !== 'bleed' && !seg.words.some((w) => w.bleed)) return false;
+    if (S.filter === 'all' && seg.kind === 'bleed' && !S.showBleed) return false;
     if (['trevor', 'brandon', 'amanda'].includes(S.filter) && seg.speaker !== S.filter) return false;
     if (S.query && !seg.text.toLowerCase().includes(S.query)) return false;
     return true;
@@ -425,7 +428,8 @@
     const filters = el('div', 'mm-filters');
     const search = el('input'); search.type = 'text'; search.placeholder = 'Search the transcript'; filters.appendChild(search);
     const speakers = [...new Set(S.data.segments.map((s) => s.speaker))];
-    const chips = [['all', 'All'], ['unsure', 'To check'], ['kept', 'Must-keep'], ['reactions', 'Reactions'], ['sounds', 'Sounds']].concat(speakers.map((s) => [s, cap(s)]));
+    const hasBleed = S.data.segments.some((x) => x.kind === 'bleed' || x.words.some((w) => w.bleed));
+    const chips = [['all', 'All'], ['unsure', 'To check'], ['kept', 'Must-keep'], ['reactions', 'Reactions'], ['sounds', 'Sounds']].concat(hasBleed ? [['bleed', 'Mic bleed']] : []).concat(speakers.map((s) => [s, cap(s)]));
     chips.forEach(([k, t]) => { const c = el('button', 'chip' + (k === 'all' ? ' on' : ''), t); c.addEventListener('click', () => { S.filter = k; filters.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === c)); applyFilter(); }); filters.appendChild(c); });
     const shown = el('span', 'hint'); shown.id = 'mmShown'; shown.style.margin = '0 0 0 8px'; filters.appendChild(shown);
     search.addEventListener('input', () => { S.query = search.value.trim().toLowerCase(); applyFilter(); });
@@ -443,15 +447,16 @@
       row.appendChild(txt);
       const acts = el('span', 'acts');
       const ok = el('button', 'ok', 'Looks right'); ok.title = 'This line is correct as written. Clears its underlines.';
-      ok.addEventListener('click', async () => { const x = await api.confirmLine({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error); return; } Object.assign(seg, x.seg); fillWords(row, seg); drawStats(); if (S.filter === 'unsure') applyFilter(); });
+      ok.addEventListener('click', async () => { const x = await api.confirmLine({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error); return; } Object.assign(seg, x.seg); fillWords(row, seg); drawStats(); saved(); if (S.filter === 'unsure') applyFilter(); });
       acts.appendChild(ok);
       const k = el('button', 'keep', S.kept[seg.id] ? 'Kept' : 'Keep'); k.title = 'Mark this line as must-keep. It goes in the cut no matter what.';
-      k.addEventListener('click', async () => { const x = await api.toggleKeep({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error || 'Could not save.'); return; } if (x.kept) S.kept[seg.id] = x.by; else delete S.kept[seg.id]; row.classList.toggle('kept', x.kept); k.textContent = x.kept ? 'Kept' : 'Keep'; drawStats(); });
+      k.addEventListener('click', async () => { const x = await api.toggleKeep({ folder: S.folder, segId: seg.id }); if (!x.ok) { note(x.error || 'Could not save.'); return; } if (x.kept) S.kept[seg.id] = x.by; else delete S.kept[seg.id]; row.classList.toggle('kept', x.kept); k.textContent = x.kept ? 'Kept' : 'Keep'; drawStats(); saved(); });
       acts.appendChild(k); row.appendChild(acts);
       fillWords(row, seg); S.rows[seg.id] = row; frag.appendChild(row);
     });
     if (!S.data.segments.length) frag.appendChild(el('div', 'empty', 'Mumble did not find any speech on the tracks you tagged. Use "Transcribe again" to check who is on each track.'));
     script.appendChild(frag); right.appendChild(script); work.appendChild(right); b.appendChild(work);
+    applyFilter();
     drawStats();
     loadVoices(r);
     drawMemory(); api.sync().then(drawMemory);

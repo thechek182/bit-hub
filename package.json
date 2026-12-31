@@ -1,7 +1,7 @@
 {
   "name": "bit-hub",
   "productName": "BiT Hub",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "BiT Hub - one app, many small video tools.",
   "main": "main.js",
   "private": true,

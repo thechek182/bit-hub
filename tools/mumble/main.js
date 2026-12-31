@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.9.0';
+const TOOL_VERSION = '0.10.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -24,7 +24,9 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   // Settings Mumble runs on. Shipped with the tool, and replaced when Claude re-tunes it from the learning log.
   const tuning = readJson(path.join(__dirname, 'tuning.json')) || {};
   const TCHECK = Object.assign({ firstWordBelow: 0.15, otherWordsBelow: 0.3, quietUnlessAbove: 0.9 }, tuning.check);
-  const TWORD = Object.assign({ minLetters: 5, maxQuestions: 30, askIfAnyBelow: 0.5, askIfAverageBelow: 0.8 }, tuning.wordCheck);
+  const TWORD = Object.assign({ minLetters: 5, maxQuestions: 20, askIfAnyBelow: 0.45, showPlacesBelow: 0.6, maxPlaces: 8 }, tuning.wordCheck);
+  const FILLERS = new Set(tuning.fillers || []);
+  const NOISY = /^(?:(ha|he|ho|hee|heh)+h?|o+h+|a+h+|u+h+|e+w+|m+|h+m+|w+o+a*h*|y+e+a+h*|n+o+|a+w+|o+o+h*|u+g+h+|d[uo]+|la+|na+|da+|bo+m+|ba+m+)$/;
   const COMMON = new Set(tuning.commonWords || []);
 
   // Every correction is also written to a plain log, so Mumble can be re-tuned from what we actually changed.
@@ -322,7 +324,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
       if (e.type === 'fix') { if (!COMMON.has(e.wrong)) fixes[e.speaker][e.wrong] = { to: e.right, always: !!e.always }; known[e.speaker].push(e.right); }
       else if (e.type === 'known' && e.count >= 1) known[e.speaker].push(e.as);
     });
-    return { fixes, known, leadIn: tuning.leadIn || '', fillers: tuning.fillers || [], check: TCHECK };
+    return { fixes, known, leadIn: tuning.leadIn || '', fillers: tuning.fillers || [], check: TCHECK, bleed: tuning.bleed || {} };
   }
   // Share what was learned with the other two PCs through the crew service.
   let syncChain = Promise.resolve();
@@ -450,18 +452,20 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   // ---- word check: ask about the doubtful longer words once, instead of line by line ----
   function candidates(t) {
     const done = (t.wordCheck && t.wordCheck.answered) || {};
-    const mem = loadMemory(); const watch = {};
-    mem.entries.forEach((e) => { if (e.type === 'watch' && !e.deleted) watch[e.speaker + ':' + e.word] = e; });
+    const mem = loadMemory(); const watch = {}; const known = {};
+    mem.entries.forEach((e) => { if (e.deleted) return; if (e.type === 'watch') watch[e.speaker + ':' + e.word] = e; if (e.type === 'known') known[e.speaker + ':' + e.word] = true; });
     const groups = {};
     t.segments.forEach((seg) => {
       if (seg.kind !== 'speech') return;
       seg.words.forEach((w, i) => {
-        if (w.by || w.ok) return;
-        const k = bare(w.w); if (done[k]) return;
+        if (w.by || w.ok || w.bleed) return;
+        const k = bare(w.w); if (!k || done[k] || FILLERS.has(k) || NOISY.test(k)) return;
         const watched = watch[seg.speaker + ':' + k] || watch['all:' + k];
+        const isKnown = known[seg.speaker + ':' + k] || known['all:' + k];
         if (!watched && (k.length < TWORD.minLetters || COMMON.has(k) || COMMON.has(k.replace(/'/g, '')))) return;
+        if (!watched && isKnown && w.p >= 0.2) return;   // we already told Mumble this word is real
         const capital = i > 0 && /^[A-Z]/.test(trimPunct(w.w)) && !/[.?!]$/.test(seg.words[i - 1].w);
-        const g = groups[k] || (groups[k] = { key: k, forms: {}, count: 0, sumP: 0, minP: 1, capital: 0, speakers: {}, at: [], watched: null });
+        const g = groups[k] || (groups[k] = { key: k, forms: {}, count: 0, sumP: 0, minP: 1, capital: 0, speakers: {}, at: [], watched: null, known: !!isKnown });
         g.count++; g.sumP += w.p; g.minP = Math.min(g.minP, w.p); if (capital) g.capital++; if (watched) g.watched = watched;
         const form = trimPunct(w.w); g.forms[form] = (g.forms[form] || 0) + 1;
         g.speakers[seg.speaker] = (g.speakers[seg.speaker] || 0) + 1;
@@ -470,15 +474,18 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     });
     const out = [];
     Object.values(groups).forEach((g) => {
-      const avg = g.sumP / g.count;
-      const doubtful = g.minP < TWORD.askIfAnyBelow || avg < TWORD.askIfAverageBelow;
-      const name = g.capital >= Math.max(1, g.count / 2);
+      const doubtful = g.minP < TWORD.askIfAnyBelow;
+      const name = !g.known && g.capital >= Math.max(1, g.count / 2);
       if (!doubtful && !name && !g.watched) return;
-      const score = g.count * (1 - avg) + (name ? 0.6 : 0) + (1 - g.minP) * 0.5 + (g.watched ? 5 : 0);
-      g.at.sort((a, b) => a.seg.start - b.seg.start);
-      out.push({ key: g.key, word: Object.keys(g.forms).sort((a, b) => g.forms[b] - g.forms[a])[0], count: g.count, speakers: g.speakers, name, score,
+      const score = (1 - g.minP) * 2 + (name ? 0.4 : 0) + (g.watched ? 5 : 0) + Math.min(g.count, 10) * 0.02;
+      g.at.sort((a, b) => a.p - b.p);
+      // Only show the places Mumble was unsure of. If it was sure everywhere (a name), show the three it was least sure of.
+      let shown = g.watched ? g.at.slice(0, 30) : g.at.filter((x) => x.p < TWORD.showPlacesBelow).slice(0, TWORD.maxPlaces);
+      if (!shown.length) shown = g.at.slice(0, 3);
+      shown = shown.slice().sort((a, b) => a.seg.start - b.seg.start);
+      out.push({ key: g.key, word: Object.keys(g.forms).sort((a, b) => g.forms[b] - g.forms[a])[0], count: g.count, more: g.count - shown.length, speakers: g.speakers, name: name && !doubtful, score,
         watched: g.watched ? Object.keys(g.watched.options || {}).filter((o) => o !== '=') : null,
-        places: g.at.slice(0, 60).map(({ seg, i, p }) => ({ segId: seg.id, index: i, speaker: seg.speaker, track: seg.track, lineStart: seg.start, lineEnd: seg.end, unsure: p < TWORD.askIfAnyBelow,
+        places: shown.map(({ seg, i, p }) => ({ segId: seg.id, index: i, speaker: seg.speaker, track: seg.track, lineStart: seg.start, lineEnd: seg.end, unsure: p < TWORD.askIfAnyBelow,
           wordStart: seg.words[i].start, wordEnd: seg.words[i].end, before: seg.words.slice(Math.max(0, i - 6), i).map((x) => x.w).join(' '), word: seg.words[i].w, after: seg.words.slice(i + 1, i + 7).map((x) => x.w).join(' ') })) });
     });
     out.sort((a, b) => b.score - a.score);
@@ -508,6 +515,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
       w.p = 1; delete w.quiet; delete w.phantom;
       seg.text = seg.words.map((x) => x.w).join(' ');
     });
+    if (kept && !changed) t.segments.forEach((seg) => { if (!tally[seg.speaker]) return; seg.words.forEach((w) => { if (!w.by && !w.ok && bare(w.w) === key) { if (w.p0 == null) w.p0 = w.p; w.ok = s.user; w.p = 1; } }); });
     // Learn. Same answer every time for a person: remember it and apply it by itself next time.
     // Mixed answers: never guess. Remember to ask about this word every time instead.
     const m = loadMemory(); const learned = [];
@@ -574,7 +582,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
       body = t.segments.filter((s) => s.kind === 'speech').map((s, i) => (i + 1) + '\r\n' + stamp(s.start, ',') + ' --> ' + stamp(s.end, ',') + '\r\n' + cap(s.speaker) + ': ' + s.text + '\r\n').join('\r\n');
     } else {
       out = path.join(dir, 'transcript.txt');
-      body = t.segments.map((s) => '[' + stamp(s.start, '.').slice(0, 8) + '] ' + cap(s.speaker) + ': ' + (s.kind === 'speech' ? s.text : '(' + s.kind + ') ' + s.text)).join('\r\n');
+      body = t.segments.filter((s) => s.kind !== 'bleed').map((s) => '[' + stamp(s.start, '.').slice(0, 8) + '] ' + cap(s.speaker) + ': ' + (s.kind === 'speech' ? s.text : '(' + s.kind + ') ' + s.text)).join('\r\n');
     }
     fs.writeFileSync(out, body);
     shell.showItemInFolder(out);

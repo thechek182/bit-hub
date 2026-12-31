@@ -1,17 +1,18 @@
 {
- "version": 1,
+ "version": 2,
  "tunedOn": "2026-12-30",
- "notes": "First settings, chosen by hand from the Ultimate Drummer session. Replaced whenever Claude re-tunes Mumble from the learning log.",
+ "notes": "Second settings. Tuned from Trevor's first word check on Ultimate Drummer: 166 answers, 165 of them 'that is right'. Of the 45 words Mumble doubted (under 50% sure), 44 were correct, so doubt alone is a weak sign and the bar is now much lower. The least-sure words were kinda, gonna, wanna, gotta, which are right and are now treated like filler words.",
  "check": {
-  "firstWordBelow": 0.15,
-  "otherWordsBelow": 0.3,
-  "quietUnlessAbove": 0.9
+  "firstWordBelow": 0.08,
+  "otherWordsBelow": 0.15,
+  "quietUnlessAbove": 0.5
  },
  "wordCheck": {
   "minLetters": 5,
-  "maxQuestions": 30,
-  "askIfAnyBelow": 0.5,
-  "askIfAverageBelow": 0.8
+  "maxQuestions": 20,
+  "askIfAnyBelow": 0.45,
+  "showPlacesBelow": 0.6,
+  "maxPlaces": 8
  },
  "leadIn": "Okay, here we go. Two friends are playing a video game and talking over it. Whoa, what was that?",
  "fillers": [
@@ -72,7 +73,30 @@
   "like",
   "right",
   "alright",
-  "what"
+  "what",
+  "kinda",
+  "gonna",
+  "wanna",
+  "gotta",
+  "cause",
+  "'cause",
+  "cuz",
+  "dunno",
+  "lemme",
+  "gimme",
+  "outta",
+  "sorta",
+  "ya",
+  "y'all",
+  "yall",
+  "ain't",
+  "aint",
+  "tryna",
+  "hafta",
+  "coulda",
+  "woulda",
+  "shoulda",
+  "lotta"
  ],
  "commonWords": [
   "about",
@@ -338,5 +362,9 @@
   "youre",
   "yourself",
   "youve"
- ]
+ ],
+ "bleed": {
+  "otherMicLouderByDb": 8,
+  "lineShare": 0.6
+ }
 }

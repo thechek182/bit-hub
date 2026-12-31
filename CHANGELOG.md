@@ -1,5 +1,14 @@
 # BiT Hub changelog
 
+## 0.6.3 - 2026-12-30
+- Mumble 0.10.0, tuned from Trevor's first word check (166 answers, 165 of them "that is right").
+- Mic bleed: when one person's voice leaks into the other's mic, Mumble now spots it (the other mic is much louder at that moment and the same word is on the other track) and marks it as mic bleed. Bleed is dimmed, never counted and left out of exports. A "Mic bleed" filter shows it.
+- Word check asks far fewer questions. It shows only the places Mumble was unsure of, not every place a word was said. It no longer asks about words you have already confirmed, or about noises like "hahaha".
+- If you leave every shown place alone, the places Mumble was already sure of are confirmed too.
+- "To check" is lower. The bar for doubt was dropped a long way, because 44 of the 45 doubted words Trevor judged were correct. "Kinda", "gonna", "wanna" and "gotta" no longer count.
+- A line where the speech model drifted into another alphabet is marked as noise.
+- "Saves as you go" with the last saved time is shown in the top corner. Every change is saved the moment it is made.
+
 ## 0.6.2 - 2026-12-30
 - Mumble 0.9.0. Fixes a serious learning bug. Trevor's transcript had "that" replaced with "power" 204 times, and about 670 words swapped in all.
 - Cause: when a line was edited, Mumble paired old and new words and treated each pair as a rule ("that" means "power"), then applied the rules to every matching word on the next transcription.

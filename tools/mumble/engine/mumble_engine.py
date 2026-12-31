@@ -15,7 +15,7 @@ Track numbers count audio tracks from 0, in the order they are in the file.
 """
 import argparse, datetime, json, os, re, sys, time
 
-ENGINE_VERSION = "0.8.0"
+ENGINE_VERSION = "0.9.0"
 SR = 16000
 
 
@@ -357,6 +357,47 @@ def tighten(words, db, gate, t0, hop=320):
     return quiet
 
 
+def mark_bleed(tracks, louder_by=8.0, hop=320):
+    """Find words that are really the other person, picked up faintly by this person's mic.
+
+    tracks: list of dicts with "words", "db" (loudness every 20 ms) and "t0".
+    A word is bleed when another mic is clearly louder at that moment AND that other person said the same word then.
+    """
+    import numpy as np
+    step = hop / SR
+    def level(tr, a, b):
+        i0 = max(0, int((a - tr["t0"]) / step)); i1 = min(len(tr["db"]), int((b - tr["t0"]) / step) + 1)
+        if i1 <= i0:
+            return -120.0
+        return float(10.0 * np.log10(np.mean(np.power(10.0, tr["db"][i0:i1] / 10.0))))
+    total = 0
+    for ti, tr in enumerate(tracks):
+        others = [o for oi, o in enumerate(tracks) if oi != ti]
+        if not others:
+            continue
+        for o in others:
+            o.setdefault("starts", [w["start"] for w in o["words"]])
+        import bisect
+        for w in tr["words"]:
+            key = bare(w["w"])
+            if len(key) < 2:
+                continue
+            own = level(tr, w["start"], w["end"])
+            for o in others:
+                if level(o, w["start"], w["end"]) - own < louder_by:
+                    continue
+                j = bisect.bisect_left(o["starts"], w["start"] - 1.0)
+                while j < len(o["words"]) and o["words"][j]["start"] < w["end"] + 0.3:
+                    if bare(o["words"][j]["w"]) == key:
+                        w["bleed"] = True
+                        break
+                    j += 1
+                if w.get("bleed"):
+                    total += 1
+                    break
+    return total
+
+
 def load_model(name):
     from faster_whisper import WhisperModel
     import numpy as np
@@ -419,6 +460,7 @@ def cmd_transcribe(a):
     say("device", device=device, model=a.model)
 
     lines, t_begin = [], time.time()
+    done_tracks = []
     for n, (idx, who) in enumerate(pairs):
         say("stage", text="Reading %s's audio" % who.capitalize(), track=idx, who=who)
         audio, t0 = decode(a.input, idx, a.start, a.duration,
@@ -448,11 +490,24 @@ def cmd_transcribe(a):
         db, gate = frame_levels(audio)
         quiet = tighten(words, db, gate, t0)
         fixed = apply_corrections(words, corrections) if corrections else 0
-        for ws in split_lines(words):
-            flag_phantoms(ws)
-            lines.append({"speaker": who, "track": idx, "start": ws[0]["start"], "end": ws[-1]["end"],
-                          "kind": kind_of(ws), "text": " ".join(w["w"] for w in ws), "words": ws})
+        done_tracks.append({"who": who, "idx": idx, "words": words, "db": db, "t0": t0})
         say("trackDone", track=idx, who=who, words=len(words), autoFixed=fixed, quiet=quiet, clips=len(clips))
+
+    bleed_cfg = memory.get("bleed", {})
+    bled = mark_bleed(done_tracks, float(bleed_cfg.get("otherMicLouderByDb", 8.0)))
+    share = float(bleed_cfg.get("lineShare", 0.6))
+    for tr in done_tracks:
+        for ws in split_lines(tr["words"]):
+            flag_phantoms(ws)
+            kind = kind_of(ws)
+            if sum(1 for w in ws if w.get("bleed")) >= max(1, share * len(ws)):
+                kind = "bleed"
+            elif any(re.search(r"[^\x00-\x7f]", w["w"]) and not re.search(r"[\u2018\u2019\u201c\u201d\u2014\u2013\u2026]", w["w"]) for w in ws):
+                kind = "sound"   # the model drifted into another alphabet: it is noise, not speech
+            lines.append({"speaker": tr["who"], "track": tr["idx"], "start": ws[0]["start"], "end": ws[-1]["end"],
+                          "kind": kind, "text": " ".join(w["w"] for w in ws), "words": ws})
+    if bled:
+        say("note", text="Found %d words that were the other person's voice leaking into a mic. They are marked as mic bleed." % bled)
 
     lines.sort(key=lambda s: (s["start"], s["track"]))
     for i, s in enumerate(lines, 1):
@@ -486,7 +541,10 @@ def cmd_transcribe(a):
             b = bare(w["w"])
             if not b or b in FILLER or NOISY.match(b):
                 continue
-            if w.get("phantom") or w["p"] < (0.15 if i == 0 else 0.3) or (w.get("quiet") and w["p"] < 0.9):
+            chk = memory.get("check", {})
+            if w.get("bleed"):
+                continue
+            if w.get("phantom") or w["p"] < (chk.get("firstWordBelow", 0.08) if i == 0 else chk.get("otherWordsBelow", 0.15)) or (w.get("quiet") and w["p"] < chk.get("quietUnlessAbove", 0.5)):
                 unsure += 1
     say("done", out=a.out, lines=len(lines), words=len(all_words), unsure=unsure,
         seconds=round(time.time() - t_begin), device=device)
