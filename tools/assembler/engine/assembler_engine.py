@@ -13,7 +13,7 @@ import sys
 import time
 from fractions import Fraction
 
-ENGINE_VERSION = "0.2.0"
+ENGINE_VERSION = "0.3.0"
 AUDIO_RATE = 48000
 
 
@@ -62,9 +62,29 @@ def render(a, use_gpu):
     # Story Board gives every part a place in the order. Without that, parts play in the order they were recorded.
     ordered = bool(secs) and all(i.get("order") is not None for i in secs)
     secs.sort(key=(lambda i: i["order"]) if ordered else (lambda i: float(i["start"])))
-    parts = [(float(i["start"]), float(i["end"])) for i in secs]
+    parts = [(None, float(i["start"]), float(i["end"])) for i in secs]
+    # Story Board can also name the sections in order ("parts") and add files that are not from the recording:
+    # the brand intro, the outro, a scene that was shot separately. Each plays whole, in its section's place.
+    here = os.path.dirname(os.path.abspath(a.plan))
+    inserts = [i for i in plan.get("instructions", []) if i.get("type") == "insert" and i.get("file")]
+    names = plan.get("parts") or []
+    if names and (inserts or ordered):
+        seq, used = [], set()
+        for title in names:
+            for i in inserts:
+                if i.get("part") == title:
+                    f = i["file"] if os.path.isabs(i["file"]) else os.path.join(here, i["file"])
+                    if os.path.exists(f):
+                        seq.append((f, 0.0, None))
+                    else:
+                        say("note", text="A file for \"%s\" could not be found, so it was left out: %s" % (title, i["file"]))
+            for k, i in enumerate(secs):
+                if i.get("part") == title and k not in used:
+                    used.add(k); seq.append((None, float(i["start"]), float(i["end"])))
+        seq += [(None, float(i["start"]), float(i["end"])) for k, i in enumerate(secs) if k not in used]
+        parts = seq
     if not parts:
-        say("error", text="There are no kept parts in this project yet. Mark them in the Cutter first.")
+        say("error", text="Nothing is picked for this project yet. Send the board from Story Board, or mark parts in the Cutter.")
         return 2
     src = av.open(a.input)
     vin = src.streams.video[0]
@@ -75,9 +95,20 @@ def render(a, use_gpu):
     fps = vin.average_rate or vin.guessed_rate or Fraction(30, 1)
     fps = Fraction(fps).limit_denominator(1001)   # 30.000006 becomes a clean 30
     length = float(src.duration or 0) / 1e6
-    parts = [(max(0.0, s), min(e, length) if length else e) for s, e in parts]
-    parts = [(s, e) for s, e in parts if e - s >= 0.1]
-    total = sum(e - s for s, e in parts)
+    fixed = []
+    for f, s, e in parts:
+        if f is None:
+            s, e = max(0.0, s), (min(e, length) if length else e)
+        else:
+            try:
+                c = av.open(f); e = float(c.duration or 0) / 1e6; c.close()
+            except Exception as err:  # noqa: BLE001 - a bad file is left out, the rest is still made
+                say("note", text="A file could not be read, so it was left out: %s (%s)" % (os.path.basename(f), err)); continue
+        if e - s >= 0.1:
+            fixed.append((f, s, e))
+    parts = fixed
+    total = sum(e - s for f, s, e in parts)
+    W, H = vin.codec_context.width, vin.codec_context.height
     tmp = a.out + ".part.mp4"
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     out = av.open(tmp, "w", format="mp4", options={"movflags": "+faststart"})
@@ -120,43 +151,58 @@ def render(a, use_gpu):
         fifo.write(s)
 
     done_before = 0.0
-    for n, (start, end) in enumerate(parts):
-        src.seek(int(max(0.0, start - 0.5) * 1e6), backward=True, any_frame=False)
+    for n, (extra, start, end) in enumerate(parts):
+        if extra is None:
+            cs, cv, ca = src, vin, ain
+            cs.seek(int(max(0.0, start - 0.5) * 1e6), backward=True, any_frame=False)
+        else:   # a file that is not the recording: any size, any frame rate, with or without sound
+            cs = av.open(extra); cv = cs.streams.video[0]; ca = cs.streams.audio[0] if cs.streams.audio else None
+        part_frames = 0
         rs = av.AudioResampler(format="fltp", layout="stereo", rate=AUDIO_RATE)
-        v_done = a_done = False
+        v_done = False
+        a_done = ca is None
         part_samples = 0
         want_samples = int(round((end - start) * AUDIO_RATE))
-        for packet in src.demux(vin, ain):
+        for packet in cs.demux(*([cv] + ([ca] if ca is not None else []))):
             if packet.dts is None:
                 continue
-            if packet.stream is vin and not v_done:
+            if packet.stream is cv and not v_done:
                 for fr in packet.decode():
                     if fr.pts is None:
                         continue
-                    t = float(fr.pts * vin.time_base)
+                    t = float(fr.pts * cv.time_base)
                     if t < start - 1e-4:
                         continue
                     if t >= end:
                         v_done = True
                         break
-                    of = fr.reformat(format="yuv420p") if fr.format.name != "yuv420p" else fr
-                    of.pts = frames_out
-                    of.time_base = vtb
-                    of.pict_type = 0   # let the encoder choose frame types
-                    frames_out += 1
-                    for p in vout.encode(of):
-                        out.mux(p)
+                    if extra is None:
+                        copies = 1
+                        of = fr.reformat(format="yuv420p") if fr.format.name != "yuv420p" else fr
+                    else:   # fit the picture to the video, and repeat or skip frames so it plays at the right speed
+                        copies = int((t - start) * float(fps) + 0.5) + 1 - part_frames
+                        if copies <= 0:
+                            continue
+                        of = fr.reformat(width=W, height=H, format="yuv420p")
+                    for _ in range(copies):
+                        of.pts = frames_out
+                        of.time_base = vtb
+                        of.pict_type = 0   # let the encoder choose frame types
+                        frames_out += 1
+                        part_frames += 1
+                        for p in vout.encode(of):
+                            out.mux(p)
                     now = time.time()
                     if now - last > 1.0:
                         last = now
                         made = done_before + (t - start)
                         rate = made / max(0.001, now - t_begin)
                         say("progress", done=round(made / total, 4), part=n + 1, parts=len(parts), secondsLeft=round((total - made) / rate) if rate > 0 else None)
-            elif packet.stream is ain and not a_done:
+            elif ca is not None and packet.stream is ca and not a_done:
                 for fr in packet.decode():
                     if fr.pts is None:
                         continue
-                    t = float(fr.pts * ain.time_base)
+                    t = float(fr.pts * ca.time_base)
                     dur = fr.samples / fr.sample_rate
                     if t + dur <= start:
                         continue
@@ -191,6 +237,8 @@ def render(a, use_gpu):
                 fifo.write(kept)
         push_audio()
         done_before += end - start
+        if extra is not None:
+            cs.close()
     push_audio(final=True)
     for p in vout.encode():
         out.mux(p)

@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.9.0';
+const TOOL_VERSION = '0.10.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -67,7 +67,8 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
         if (clips.length >= 3 && !clips.some((c) => c.end - c.start <= 6)) flags.push('No quick shots here: every clip runs longer than 6 seconds, so this section will play slow. Cut one or two down to the punchline.');
         clips.forEach((c) => { if (c.note) flags.push('Note on ' + clockS(c.start) + ': ' + c.note); });
       }
-      return Object.assign({}, sec, { made, clips, out, seconds: len, flags });
+      const file = made ? assetOf(folder, sec) : null;
+      return Object.assign({}, sec, { made, clips, out, seconds: len, flags, file: file ? { name: file.name, from: file.from } : null });
     });
     const kept = all.filter((m) => m.decision === 'keep');
     return { sections, unused: kept.filter((m) => !used.has(m.id)).length, pool: kept.length, found: all.length };
@@ -137,6 +138,25 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
       if (pr && pr.point) dir.entries.push({ by: pr.by || 'claude', text: pr.point + (pr.playUp ? '\n\nPlay up: ' + pr.playUp : '') + (pr.playDown ? '\n\nPlay down: ' + pr.playDown : '') });
       if (dir.point) dir.entries.push({ by: dir.setBy || 'someone', text: dir.point + (dir.playUp ? '\n\nPlay up: ' + dir.playUp : '') + (dir.playDown ? '\n\nPlay down: ' + dir.playDown : '') }); }
     return dir; };
+  // A scene to make becomes real when it has a file. The brand intro and the outro are kept once, for every episode.
+  const VIDEO = ['.mp4', '.mov', '.mkv', '.webm', '.m4v'];
+  const libDir = () => path.join(readSettings().projectsDir, '_library');
+  const libFile = (which) => { try { const f = fs.readdirSync(libDir()).find((x) => x.toLowerCase().startsWith('brand-' + which + '.') && VIDEO.includes(path.extname(x).toLowerCase())); return f ? path.join(libDir(), f) : null; } catch (e) { return null; } };
+  const assetOf = (folder, sec) => { if (sec.asset) { const f = path.join(dirOf(folder), sec.asset); if (fs.existsSync(f)) return { file: f, name: path.basename(f), from: 'project' }; } if (sec.standard) { const f = libFile(sec.standard); if (f) return { file: f, name: path.basename(f), from: 'library' }; } return null; };
+  ipcMain.handle('storyboard:attach', async (e, { folder, id }) => {
+    const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
+    const d = readJson(board(folder)); const sec = d && (d.sections || []).find((x) => x.id === id); if (!sec) return { ok: false, error: 'That section is not on the board any more.' };
+    const { dialog, BrowserWindow } = require('electron'); const pick = process.env.BITHUB_TEST_ASSET ? { filePaths: [process.env.BITHUB_TEST_ASSET] } : await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Choose the video for "' + sec.title + '"', properties: ['openFile'], filters: [{ name: 'Video', extensions: VIDEO.map((x) => x.slice(1)) }] });
+    const from = pick.filePaths && pick.filePaths[0]; if (!from) return { ok: false, cancelled: true };
+    const ext = path.extname(from).toLowerCase(); if (!VIDEO.includes(ext)) return { ok: false, error: 'That is not a video file Assembler can use. Use mp4, mov, mkv or webm.' };
+    try {
+      const big = fs.statSync(from).size; if (big > 2 * 1024 * 1024 * 1024) return { ok: false, error: 'That file is over 2 GB. A scene to make should be a short clip.' };
+      if (sec.standard) { fs.mkdirSync(libDir(), { recursive: true }); const old = libFile(sec.standard); if (old && path.extname(old).toLowerCase() !== ext) { try { fs.renameSync(old, old + '.old'); } catch (err) { /* keep going */ } } fs.copyFileSync(from, path.join(libDir(), 'brand-' + sec.standard + ext)); delete sec.asset; }
+      else { const dir = path.join(dirOf(folder), 'assets'); fs.mkdirSync(dir, { recursive: true }); const name = path.basename(from).replace(/[^\w. -]+/g, '_'); fs.copyFileSync(from, path.join(dir, name)); sec.asset = 'assets/' + name; }
+    } catch (err) { return { ok: false, error: 'The file could not be copied: ' + err.message }; }
+    d.editedBy = s.user; d.editedAt = new Date().toISOString(); writeJson(board(folder), d); return { ok: true };
+  });
+  ipcMain.handle('storyboard:detach', (e, { folder, id }) => { const d = readJson(board(folder)); const sec = d && (d.sections || []).find((x) => x.id === id); if (!sec) return { ok: false }; delete sec.asset; writeJson(board(folder), d); return { ok: true }; });
   const stamp = () => ({ formatVersion: 2, layer: 'storyboard', addedBy: 'story board' });
   ipcMain.handle('storyboard:draft', (e, folder, say) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
@@ -170,7 +190,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const d = readJson(board(folder)); if (!d) return { ok: false, error: 'There is no story board yet.' };
     d.sections = (sections || []).map((x) => { const from = num(x.from), to = num(x.to); const rec = from != null && to != null && to > from;
-      return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, trim: x.trim && typeof x.trim === 'object' ? x.trim : undefined,
+      return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, asset: x.asset ? String(x.asset) : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, trim: x.trim && typeof x.trim === 'object' ? x.trim : undefined,
         transition: x.transition && String(x.transition.text || '').trim() ? { kind: String(x.transition.kind || 'Hard cut').slice(0, 30), text: String(x.transition.text).trim().slice(0, 400), by: x.transition.by || s.user } : undefined,
         transitionOptions: Array.isArray(x.transitionOptions) ? x.transitionOptions.filter((o) => o && String(o.text || '').trim()).map((o) => ({ kind: String(o.kind || 'Hard cut').slice(0, 30), text: String(o.text).trim().slice(0, 400), by: o.by || s.user })).slice(0, 8) : undefined, title: String(x.title || '').slice(0, 80), purpose: String(x.purpose || '').slice(0, 600), from: rec ? from : null, to: rec ? to : null, target: num(x.target), notes: x.notes || [], bridge: x.bridge || null, removed: ids(x.removed), must: ids(x.must), added: ids(x.added), fitOut: ids(x.fitOut), extra: x.extra || [] }; });
     if (goal !== undefined) d.goal = num(goal);
@@ -198,8 +218,10 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     if (!n) return { ok: false, error: 'Nothing is picked yet. Press "Fit to the goal", or put some moments in.' };
     const touched = (plan.instructions || []).filter((i) => i.type === 'section' && (i.changed_in === 'cutter' || i.added_by === 'cutter')).length;
     if (touched && !force) return { ok: false, ask: touched + (touched === 1 ? ' part was' : ' parts were') + ' changed in the Cutter. Sending the board again replaces them with the board\'s clips, and that trimming is lost. Send anyway?' };
-    plan.instructions = (plan.instructions || []).filter((i) => i.type !== 'section').concat(made);
+    const files = []; f.sections.forEach((sec, k) => { if (!sec.made) return; const a = assetOf(folder, d.sections[k]); if (a) files.push({ id: 'insert-' + sec.id, type: 'insert', file: a.file, part: sec.title, added_by: 'story board', at: now }); });
+    plan.parts = f.sections.map((sec) => sec.title);
+    plan.instructions = (plan.instructions || []).filter((i) => i.type !== 'section' && i.type !== 'insert').concat(made, files);
     writeJson(planFile, plan);
-    return { ok: true, clips: n, seconds: made.reduce((x, c) => x + (c.end - c.start), 0), toMake: f.sections.filter((x) => x.made).length };
+    return { ok: true, clips: n, seconds: made.reduce((x, c) => x + (c.end - c.start), 0), files: files.length, toMake: f.sections.filter((x) => x.made).length - files.length };
   });
 };

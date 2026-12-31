@@ -106,3 +106,7 @@ textarea.sb-purpose:hover, textarea.sb-purpose:focus { border-color: var(--line)
 .sb-rowhead { grid-template-columns: 26px minmax(120px, 1fr) 80px 88px auto auto; } .sb-rowhead .tags { flex-wrap: nowrap; justify-content: flex-end; }
 .sb-ideacard .plays { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 106px; }
 .sb-ideacard .bar { justify-content: flex-end; gap: 12px; margin-top: 6px; } .sb-ideacard .bar .by { margin-left: 0; margin-right: auto; } .sb-ideacard .bar .using { color: var(--phos); font-size: 12px; }
+
+/* a scene to make and its file */
+.sb-file { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; padding: 8px 10px; border: 1px dashed #6fd3ff66; border-radius: 6px; font-size: 13px; color: var(--mute); } .sb-file.has { border-style: solid; border-color: var(--phos); color: #e8efe9; } .sb-file span { flex: 1; } .sb-file button.ghost { padding: 4px 12px; font-size: 11px; }
+.sb-rowhead .len.ok { color: var(--phos); }

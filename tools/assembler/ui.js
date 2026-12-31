@@ -39,7 +39,7 @@
     if (block) card.appendChild(el('div', 'as-block', block));
     else {
       const stats = el('div', 'mm-stats'); [['Parts', d.parts.length], ['Length of the video', clock(d.seconds)], ['From', d.recording]].forEach(([k, v]) => { const s = el('div', 'mm-stat'); s.appendChild(el('b', null, String(v))); s.appendChild(el('span', null, k)); stats.appendChild(s); }); card.appendChild(stats);
-      card.appendChild(el('div', 'mm-legend', 'Assembler joins the kept parts into one new video file, in the order Story Board sent them. Scenes that still have to be made are left out for now. It uses the sound exactly as recorded (the first audio track). Your recording is not changed. If this PC has an NVIDIA graphics card it is used and the video is made quickly; otherwise expect roughly half the length of the video, or more on a slow PC.'));
+      card.appendChild(el('div', 'mm-legend', (d.added && d.added.length ? 'Also going in, each in its section\'s place: ' + d.added.map((x) => x.part + ' (' + x.file + ')').join(', ') + '. ' : '') + 'Assembler joins the kept parts into one new video file, in the order Story Board sent them. A scene to make goes in once it has a file; until then it is left out. It uses the sound exactly as recorded (the first audio track). Your recording is not changed. If this PC has an NVIDIA graphics card it is used and the video is made quickly; otherwise expect roughly half the length of the video, or more on a slow PC.'));
       const go = el('button', null, 'Make the video'); go.addEventListener('click', () => run(p, d)); card.appendChild(go);
     }
     b.appendChild(card);
@@ -65,7 +65,8 @@
     const cancel = el('button', 'ghost', 'Stop'); cancel.addEventListener('click', () => { if (confirm('Stop making this video? Nothing will be saved.')) api.cancel(); }); card.appendChild(cancel);
     b.appendChild(card);
     S.onProgress = (m) => {
-      if (m.event === 'start') info.textContent = (m.encoder === 'h264_nvenc' ? 'Using the graphics card.' : 'Using the processor.') + ' ' + m.size + ', ' + Math.round(m.fps) + ' frames a second.';
+      if (m.event === 'note') { S.notes = S.notes || []; const notes = S.notes; notes.push(m.text); note(notes.join(' ')); }
+      else if (m.event === 'start') info.textContent = (m.encoder === 'h264_nvenc' ? 'Using the graphics card.' : 'Using the processor.') + ' ' + m.size + ', ' + Math.round(m.fps) + ' frames a second.';
       else if (m.event === 'progress') { fill.style.width = (m.done * 100).toFixed(1) + '%'; stage.textContent = 'Part ' + m.part + ' of ' + m.parts + '  -  ' + Math.round(m.done * 100) + '%' + (m.secondsLeft != null ? '  -  about ' + clock(m.secondsLeft) + ' left' : ''); }
     };
     const r = await api.run(p.folder); S.onProgress = null;

@@ -1,5 +1,13 @@
 # BiT Hub changelog
 
+## 0.29.0 - 2026-12-31
+The first step toward a finished episode: things that are not in the recording can now go into the video.
+- Story Board 0.10.0: a scene to make can be given its video file. Open the section and press "Choose the file". It is copied into the project, and the section shows "has its file".
+- The brand intro and the outro are chosen once. They are kept for the whole channel and every new episode uses them.
+- Assembler 0.3.0 puts those files into the video at their place in the outline, between the parts from the recording. A file of any size or frame rate is fitted to the video, and one with no sound plays silent. A scene with no file yet is left out, as before.
+- To make ticks a scene off by itself once it has its file.
+- Not yet: sounds, title cards and overlays. Those are next.
+
 ## 0.28.0 - 2026-12-31
 Third polish pass, done against a real, full-size board.
 - One way of writing times everywhere. Story Board, Marker and BiT Form wrote 81:06 where the video player, the Cutter and the other tools wrote 1:21:06. They all write 1:21:06 now, and times typed either way still work.

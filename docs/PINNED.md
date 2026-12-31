@@ -51,3 +51,9 @@ A hub-wide store, shared by all three, that outlives any one episode. Two kinds 
 How it fills: Story Board ideas that get used, each project's threads, Mumble's bit and sound bite tags.
 How it is used: on a new recording, names and phrases already in Memory become callback ideas in Story Board, and Bits are suggested where their trigger happens.
 Order: a local Library first, seeded from Ultimate Drummer. Then sharing through the Crew server, with a size guard on stills and sounds.
+
+## The build order agreed on 31 Dec 2026
+1. Assembler adds what is not in the recording. Done in 0.29.0: video files (brand intro, outro, any scene to make). Still to do: sounds placed at a time (glass on Stone Cold), title cards made from text, overlays (death counter, stamps), voiceover.
+2. The Library and the taste file, so the next episode starts smarter.
+3. The hub calls Claude itself, so reworking the board is one button. Needs a key and costs money per use.
+Alongside: Listener finds laughs from the sound, not the transcript.

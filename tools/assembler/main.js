@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.2.2';
+const TOOL_VERSION = '0.3.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v'];
 
 exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings, readJson }) {
@@ -38,7 +38,8 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   });
   ipcMain.handle('assembler:load', (e, folder) => {
     const parts = sectionsOf(folder).map((i) => ({ start: i.start, end: i.end }));
-    return { ok: true, parts, seconds: parts.reduce((n, x) => n + (x.end - x.start), 0), recording: recordingOf(folder), renders: rendersOf(folder), engineReady: engineReady() };
+    const added = ((readJson(path.join(readSettings().projectsDir, path.basename(String(folder)), 'plan.json')) || {}).instructions || []).filter((i) => i.type === 'insert').map((i) => ({ part: i.part, file: path.basename(String(i.file)) }));
+    return { ok: true, parts, added, seconds: parts.reduce((n, x) => n + (x.end - x.start), 0), recording: recordingOf(folder), renders: rendersOf(folder), engineReady: engineReady() };
   });
   ipcMain.handle('assembler:showRender', (e, { folder, name }) => { const f = path.join(rendersDir(folder), path.basename(String(name))); if (fs.existsSync(f)) shell.showItemInFolder(f); return { ok: true }; });
 
