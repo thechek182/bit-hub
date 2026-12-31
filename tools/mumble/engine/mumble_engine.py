@@ -395,7 +395,7 @@ def mark_bleed(tracks, louder_by=8.0, hop=320, phrase_words=3, phrase_by=6.0):
                 if w.get("bleed"):
                     total += 1
                     break
-    # Second pass: whole phrases. The same three or more words, in order, on two mics within two seconds is one person heard twice.
+    # Second pass: whole phrases. The same three or more words, in order, on two mics at the same moment (within half a second) is one person heard twice.
     # The quieter copy is the leak. This catches leaks the word-by-word pass misses because word times are a little off.
     import bisect as _b
     for ti, tr in enumerate(tracks):
@@ -408,16 +408,17 @@ def mark_bleed(tracks, louder_by=8.0, hop=320, phrase_words=3, phrase_by=6.0):
             i = 0
             while i < len(mine):
                 best, bj = 0, -1
-                j = _b.bisect_left(starts, mine[i]["start"] - 2.0)
-                while j < len(theirs) and theirs[j]["start"] < mine[i]["start"] + 2.0:
+                j = _b.bisect_left(starts, mine[i]["start"] - 0.5)
+                while j < len(theirs) and theirs[j]["start"] < mine[i]["start"] + 0.5:
                     k = 0
-                    while i + k < len(mine) and j + k < len(theirs) and bare(mine[i + k]["w"]) == bare(theirs[j + k]["w"]) and abs(mine[i + k]["start"] - theirs[j + k]["start"]) < 2.5:
+                    # a leak is the same sound on both mics, so the two copies line up in time. People repeating each other do not.
+                    while i + k < len(mine) and j + k < len(theirs) and bare(mine[i + k]["w"]) == bare(theirs[j + k]["w"]) and abs(mine[i + k]["start"] - theirs[j + k]["start"]) < 0.5:
                         k += 1
                     if k > best:
                         best, bj = k, j
                     j += 1
                 if best >= phrase_words:
-                    lo = min(mine[i]["start"], theirs[bj]["start"]); hi = max(mine[i + best - 1]["end"], theirs[bj + best - 1]["end"])
+                    lo, hi = mine[i]["start"], mine[i + best - 1]["end"]      # judged over this mic's own copy only
                     if level(o, lo, hi) - level(tr, lo, hi) >= phrase_by:
                         for k in range(best):
                             if not mine[i + k].get("bleed"):

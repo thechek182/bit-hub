@@ -3,7 +3,7 @@
 ## 0.14.0 - 2026-12-31
 - One project for every tool. Click a project's name on the Projects screen to work on it. Every tool opens on that project, and switching it in any tool switches the others.
 - Mumble 0.16.0, mic bleed, from Trevor's second review:
-  - Phrases are now cross-checked between the two mics. Three or more of the same words in order on both mics within two seconds is one person heard twice. The quieter copy is marked as bleed.
+  - Phrases are now cross-checked between the two mics. Three or more of the same words in order on both mics at the same moment is one person heard twice (the two of you repeating each other a second apart is left alone). The quieter copy is marked as bleed.
   - Bleed is graded, not on or off. A line where the other mic is far louder (25 dB) is marked as bleed without asking. A line where it is somewhat louder (10 to 25 dB) is only flagged, because most of those turned out to be real quiet talking.
   - On an underlined word there are two more choices: nothing was said from the start of the line to here, and nothing was said from here to the end.
 
