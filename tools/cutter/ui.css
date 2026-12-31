@@ -41,3 +41,8 @@
 .ct-scene .t { all: unset; cursor: pointer; font: 12px var(--mono); color: var(--phos); }
 .ct-scene b { color: #e8efe9; } .ct-scene .kind { font: 600 10px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--mute); margin-left: 10px; }
 .ct-scene .on { color: var(--mute); font-size: 12px; margin-top: 2px; }
+
+.ct-scene .tags { display: block; margin-top: 5px; }
+.tagchip { display: inline-block; font: 600 10px var(--mono); letter-spacing: .5px; text-transform: uppercase; padding: 2px 7px; margin: 0 5px 3px 0; border-radius: 10px; border: 1px solid var(--phos-dim); color: var(--phos); }
+.ct-scene .more { font-size: 12px; margin-left: 0; display: inline-block; margin-top: 3px; }
+.ct-tagfilter .hint { margin-left: 0; margin-right: 6px; color: var(--mute); font-size: 12px; }

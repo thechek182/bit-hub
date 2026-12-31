@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.16.0';
+const TOOL_VERSION = '0.16.1';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 const ROLES = ['trevor', 'brandon', 'amanda', 'game', 'mix', 'ignore'];
 const PEOPLE = ['trevor', 'brandon', 'amanda'];
@@ -520,6 +520,12 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
       else { w.was = w.w; w.w = to; w.by = s.user; changed++; const r = trimPunct(to); spk[r] = (spk[r] || 0) + 1; }
       logEvent({ type: same ? 'word-right' : 'word-fix', project: folder, speaker: seg.speaker, word: key, from: w.was || w.w, to, p: w.p0, quiet: !!w.quiet, line: seg.text.slice(0, 160) });
       w.p = 1; delete w.quiet; delete w.phantom; delete w.faint;
+      seg.text = seg.words.map((x) => x.w).join(' ');
+    });
+    // The same word twice in one line gets the same fix: "he's candled, we're fully candled" should not be half corrected.
+    (answers || []).forEach((a) => {
+      const seg = t.segments.find((x) => x.id === a.segId); const src = seg && seg.words[a.index]; if (!src || !src.by || !src.was) return;
+      seg.words.forEach((w) => { if (w !== src && !w.by && bare(w.w) === key) { const tail = (w.w.match(/[.,!?;:]+$/) || [''])[0]; w.was = w.w; w.w = trimPunct(src.w) + tail; w.by = s.user; if (w.p0 == null) w.p0 = w.p; w.p = 1; delete w.quiet; delete w.phantom; delete w.faint; changed++; } });
       seg.text = seg.words.map((x) => x.w).join(' ');
     });
     if (kept && !changed) t.segments.forEach((seg) => { if (!tally[seg.speaker]) return; seg.words.forEach((w) => { if (!w.by && !w.ok && bare(w.w) === key) { if (w.p0 == null) w.p0 = w.p; w.ok = s.user; w.p = 1; } }); });

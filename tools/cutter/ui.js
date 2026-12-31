@@ -76,14 +76,24 @@
       right.appendChild(el('div', 'ct-hint', (d.scenes ? 'The scene headings say what is on screen. "Keep this scene" keeps all of it. ' : '') + (d.lines ? '' : 'This project has no transcript yet, so only the scenes are listed.')));
     }
     if (d.lines || d.scenes) {
+      const allTags = [...new Set((d.scenes || []).flatMap((x) => x.tags || []))];
+      if (allTags.length) {
+        const bar = el('div', 'mm-filters ct-tagfilter'); bar.appendChild(el('span', 'hint', 'Show only scenes tagged:'));
+        allTags.forEach((tag) => { const ch = el('button', 'chip', tag); ch.addEventListener('click', () => { S.tag = S.tag === tag ? null : tag; bar.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === ch && S.tag === tag)); applyTag(); }); bar.appendChild(ch); });
+        right.appendChild(bar);
+      }
       right.appendChild(el('div', 'ct-hint', 'Every line from Mumble. Click a line to jump to it. "Start" and "Stop" on a line put the cut exactly at the edge of that line, so no word gets clipped.'));
       const box = el('div', 'ct-lines'); const frag = document.createDocumentFragment();
       const kept = {}; (d.keeps || []).forEach((k) => { kept[k.segment] = true; });
       let si = 0; const scenes = d.scenes || [];
       const heading = (sc) => {
         const h = el('div', 'ct-scene k-' + sc.kind.replace(/\s+/g, '-'));
+        h.dataset.tags = (sc.tags || []).join('|');
         const t = el('button', 't', clock(sc.start)); t.addEventListener('click', () => { stopPreview(); v.currentTime = sc.start; v.play().catch(() => {}); }); h.appendChild(t);
-        const mid = el('div', 'what'); mid.appendChild(el('b', null, sc.title)); mid.appendChild(el('span', 'kind', sc.kind + ', ' + clock(sc.end - sc.start))); mid.appendChild(el('div', 'on', sc.onScreen)); h.appendChild(mid);
+        const mid = el('div', 'what'); mid.appendChild(el('b', null, sc.title)); mid.appendChild(el('span', 'kind', sc.kind + ', ' + clock(sc.end - sc.start))); if (sc.tags && sc.tags.length) { const tg = el('span', 'tags'); sc.tags.forEach((x) => tg.appendChild(el('span', 'tagchip', x))); mid.appendChild(tg); }
+        const on = el('div', 'on', sc.onScreen); on.hidden = true; mid.appendChild(on);
+        const more = el('button', 'link more', 'What is on screen'); more.addEventListener('click', () => { on.hidden = !on.hidden; more.textContent = on.hidden ? 'What is on screen' : 'Hide'; }); mid.appendChild(more);
+        h.appendChild(mid);
         const k = el('button', 'link', 'Keep this scene'); k.title = 'Keep everything from the start of this scene to its end. Scene edges are rough: adjust with Start and Stop on the lines.'; k.addEventListener('click', () => addSection(sc.start, sc.end)); h.appendChild(k);
         frag.appendChild(h);
       };
@@ -108,6 +118,11 @@
     draw();
   }
 
+  // Tag filter: hide every scene (and its lines) that does not carry the chosen tag.
+  function applyTag() {
+    if (!S.linesBox) return; let show = true;
+    [...S.linesBox.children].forEach((row) => { if (row.classList.contains('ct-scene')) show = !S.tag || (row.dataset.tags || '').split('|').includes(S.tag); row.hidden = !show; });
+  }
   function markStart() { stopPreview(); S.from = S.player.currentTime; draw(); }
   function markStop() { stopPreview(); addSection(S.from, S.player.currentTime); }
   function addSection(from, to) {

@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.14.1 - 2026-12-31
+- Scene tags. Each scene in the scene log can say what it is for in an edit: Explains the game, Story, Sets up a joke, Key moment, Funny imagery, Travel. Cutter 0.3.0 shows them on each scene heading and can show only the scenes with one tag. The longer "what is on screen" text is now tucked behind a click.
+- Mumble 0.16.1: fixing a word in the word check now fixes the same word everywhere in that line ("he's candled, we're fully candled").
+- AI Handbook version 2: adds the scene tags.
+
 ## 0.14.0 - 2026-12-31
 - One project for every tool. Click a project's name on the Projects screen to work on it. Every tool opens on that project, and switching it in any tool switches the others.
 - Mumble 0.16.0, mic bleed, from Trevor's second review:

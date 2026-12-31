@@ -1,6 +1,6 @@
 # BiT Hub AI Handbook
 
-Version 1, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
+Version 2, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
 
 ## What this is
 
@@ -76,6 +76,17 @@ What is on screen from start to finish. Scenes must not overlap and should cover
 ```
 
 `kind` is one of: menu, character creator, story, gameplay, beat, boss, shop, scenic, performance, unclear.
+
+Each scene can also carry `tags`: what the scene is *for* in an edit. A scene can have several, or none. Use only these:
+
+- `Explains the game`: the viewer learns how the game works here.
+- `Story`: the game's plot moves forward.
+- `Sets up a joke`: something on screen that a later line depends on.
+- `Key moment`: a win, a fail, a reveal, or a run of laughs. Check Listener's laughs and loud moments before using it.
+- `Funny imagery`: the picture itself is the joke.
+- `Travel`: getting from one place to another, nothing else going on.
+
+Tags are a first guess for a person to correct. Say what you based each one on if asked.
 Use `unclear` honestly, then ask for a closer look.
 
 ### 3. Closer looks: `layers\look-requests.json`

@@ -22,7 +22,7 @@
       "stage": "Understand the footage",
       "job": "Transcribes every voice, word by word. Learns how we talk.",
       "status": "ready",
-      "version": "0.16.0"
+      "version": "0.16.1"
     },
     {
       "id": "watcher",
@@ -53,7 +53,7 @@
       "stage": "Shape the video",
       "job": "Start, stop, keep what is between.",
       "status": "ready",
-      "version": "0.2.0"
+      "version": "0.3.0"
     },
     {
       "id": "picker",
