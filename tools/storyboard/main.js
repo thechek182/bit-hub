@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.3.0';
+const TOOL_VERSION = '0.4.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -22,6 +22,10 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     return out;
   });
 
+  // Every episode opens and closes the same way. These are sections to make, not parts of the recording.
+  const standard = (which) => (which === 'intro'
+    ? { id: 'intro', standard: 'intro', title: 'Brand intro', purpose: 'The channel title. Every episode opens with it.', from: null, to: null, target: null, notes: [], removed: [], extra: [] }
+    : { id: 'outro', standard: 'outro', title: 'Outro', purpose: 'Like, subscribe, what is coming next. Every episode ends with it.', from: null, to: null, target: null, notes: [], removed: [], extra: [] });
   // The board comes FIRST: an outline of the whole recording in sections, each with a purpose. Moments are then picked to fit it.
   // First draft by rules, from the scene log. Claude (or a person) writes a better one.
   function draft(folder) {
@@ -32,11 +36,12 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const groups = [];
     sc.forEach((x) => { const g = groups[groups.length - 1]; if (g && g.fam === fam(x) && x.end - g.from <= 12 * 60) { g.to = x.end; g.scenes.push(x); } else groups.push({ fam: fam(x), from: x.start, to: x.end, scenes: [x] }); });
     const name = { creator: 'Making the character', story: 'Story', boss: 'Boss', shop: 'Shop', show: 'The show' };
-    return { sections: groups.map((g, n) => {
+    const body = groups.map((g, n) => {
       const tags = [...new Set(g.scenes.flatMap((x) => x.tags || []))];
       const title = g.fam === 'play' ? (g.scenes.length > 1 ? g.scenes[0].title + ' to ' + g.scenes[g.scenes.length - 1].title : g.scenes[0].title) : (g.scenes.length > 1 ? name[g.fam] : g.scenes[0].title);
       return { id: 's' + (n + 1), title, purpose: (tags.length ? tags.join(', ') + '. ' : '') + g.scenes.map((x) => x.title).join(', ') + '.', from: g.from, to: g.to, target: null, notes: [], bridge: null, removed: [], extra: [] };
-    }) };
+    });
+    return { sections: [standard('intro')].concat(body, [standard('outro')]) };
   }
   const clockS = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   // Every moment Marker found that nobody dropped. Kept ones are the person's picks; the rest are still open.
@@ -50,7 +55,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const all = live(folder); const sc = ((readJson(L(folder, 'scenes.json')) || {}).scenes) || []; const used = new Set();
     const sections = (d.sections || []).map((sec) => {
       const made = sec.from == null; const mine = all.filter((m) => inSec(m, sec) && !used.has(m.id));      // a moment plays once: the first section that uses it has it
-      const clips = mine.filter((m) => chosen(m, sec)).map((m) => ({ mark: m.id, start: m.start, end: m.end, why: m.why, note: m.note || null, text: m.text, by: has(sec, 'must', m.id) || m.decision === 'keep' ? 'person' : 'board' }))
+      const clips = mine.filter((m) => chosen(m, sec)).map((m) => ({ mark: m.id, start: m.start, end: m.end, why: m.why, note: m.note || null, text: m.text, reason: (sec.why || {})[m.id] || null, by: has(sec, 'must', m.id) || m.decision === 'keep' ? 'person' : 'board' }))
         .concat((sec.extra || []).map((c) => Object.assign({ mark: null, why: ['Added for the story'], by: 'person' }, c))).sort((a, b) => a.start - b.start);
       const out = mine.filter((m) => !chosen(m, sec)).map((m) => ({ mark: m.id, start: m.start, end: m.end, text: m.text, why: has(sec, 'removed', m.id) ? 'Taken out by hand' : m.decision === 'keep' ? 'Kept in Marker, left out to fit the length' : 'Found by Marker, not picked' }));
       clips.forEach((c) => { if (c.mark) used.add(c.mark); });
@@ -109,7 +114,8 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     d.ideas = (d.ideas || []).filter((x) => !(String(x.id).startsWith('auto-') && x.status === 'open'));
     const put = (id, kind, section, text) => { if (!d.ideas.some((x) => x.id === id)) d.ideas.push({ id, kind, section, text, by: 'story board', status: 'open' }); };
     const secs = fill(folder, d).sections; const real = secs.filter((s) => !s.made);
-    if (secs.length && !secs[0].made) put('auto-intro', 'Intro', null, 'Nothing comes before the first section. If the episode wants a channel intro, a title card or a sting, it goes at the top.');
+    if (!secs.some((s) => s.standard === 'intro')) put('auto-intro', 'Intro', null, 'Every episode opens with the brand title. This board has no intro section yet.');
+    if (!secs.some((s) => s.standard === 'outro')) put('auto-outro', 'Outro', null, 'Every episode ends the same way: like, subscribe, what is next. This board has no outro section yet.');
     const sc = ((readJson(L(folder, 'scenes.json')) || {}).scenes) || []; const clips = secs.flatMap((s) => s.clips);
     if (clips.length) {
       const covered = (x) => clips.some((c) => c.start < x.end && c.end > x.start); const home = (x) => (real.find((s) => x.start >= s.from && x.start < s.to) || {}).id || null;
@@ -138,17 +144,22 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     let recs = []; try { recs = fs.readdirSync(path.join(dirOf(folder), 'source')).filter((f) => MEDIA.includes(path.extname(f).toLowerCase())); } catch (err) { recs = []; }
     const t = readJson(L(folder, 'transcript.json')); const file = t && t.source && recs.includes(path.basename(String(t.source))) ? path.basename(String(t.source)) : recs[0];
     const f = d ? fill(folder, d) : { sections: [], unused: 0, pool: 0, found: 0 };
-    return { ok: true, board: d ? Object.assign({}, d, { sections: f.sections, notes: d.notes || [], ideas: d.ideas || [] }) : null, pool: f.pool, unused: f.unused, found: f.found, hasScenes: fs.existsSync(L(folder, 'scenes.json')), hasTranscript: !!t,
+    const lines = (t && t.segments) || []; const say = (x) => (x.speaker ? x.speaker.charAt(0).toUpperCase() + x.speaker.slice(1) + ': ' : '') + x.text;
+    // Every time written in an idea becomes something you can play, with the line said there.
+    const plays = (text) => [...String(text || '').matchAll(/\b(\d{1,3}):([0-5]\d)\b/g)].map((mm) => { const at = +mm[1] * 60 + +mm[2]; const near = lines.filter((x) => x.end > at - 1 && x.start < at + 8); const first = near[0];
+      return { label: mm[0], start: first ? Math.min(first.start, at) - 0.3 : at, end: (near.length ? near[Math.min(near.length - 1, 3)].end : at + 10) + 0.4, text: near.slice(0, 4).map(say).join('  ') }; });
+    return { ok: true, board: d ? Object.assign({}, d, { sections: f.sections, notes: d.notes || [], direction: d.direction || {}, ideas: (d.ideas || []).map((i) => Object.assign({}, i, { plays: plays(i.text) })) }) : null, pool: f.pool, unused: f.unused, found: f.found, hasScenes: fs.existsSync(L(folder, 'scenes.json')), hasTranscript: !!t,
       mediaUrl: file ? pathToFileURL(path.join(dirOf(folder), 'source', file)).href : null, isVideo: file ? !['.wav', '.mp3', '.m4a', '.flac'].includes(path.extname(file).toLowerCase()) : false };
   });
   // A person changed the board. Only the outline, the notes and the ideas are stored; the clips are worked out fresh each time.
   const num = (v) => (v == null || v === '' || isNaN(+v) ? null : +v); const ids = (a) => (Array.isArray(a) ? a.map(String) : []);
-  ipcMain.handle('storyboard:save', (e, { folder, sections, goal, notes, ideas }) => {
+  ipcMain.handle('storyboard:save', (e, { folder, sections, goal, notes, ideas, direction }) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const d = readJson(board(folder)); if (!d) return { ok: false, error: 'There is no story board yet.' };
     d.sections = (sections || []).map((x) => { const from = num(x.from), to = num(x.to); const rec = from != null && to != null && to > from;
-      return { id: String(x.id), title: String(x.title || '').slice(0, 80), purpose: String(x.purpose || '').slice(0, 600), from: rec ? from : null, to: rec ? to : null, target: num(x.target), notes: x.notes || [], bridge: x.bridge || null, removed: ids(x.removed), must: ids(x.must), added: ids(x.added), fitOut: ids(x.fitOut), extra: x.extra || [] }; });
+      return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, title: String(x.title || '').slice(0, 80), purpose: String(x.purpose || '').slice(0, 600), from: rec ? from : null, to: rec ? to : null, target: num(x.target), notes: x.notes || [], bridge: x.bridge || null, removed: ids(x.removed), must: ids(x.must), added: ids(x.added), fitOut: ids(x.fitOut), extra: x.extra || [] }; });
     if (goal !== undefined) d.goal = num(goal);
+    if (direction) { const c = (v, n) => String(v || '').slice(0, n); d.direction = Object.assign({}, d.direction || {}, { kind: c(direction.kind, 60), point: c(direction.point, 600), playUp: c(direction.playUp, 300), playDown: c(direction.playDown, 300), setBy: s.user }); }
     if (notes) d.notes = notes.map((n) => ({ text: String(n.text || '').slice(0, 400), by: n.by || s.user })).filter((n) => n.text);
     if (ideas) d.ideas = ideas.map((i) => ({ id: String(i.id), kind: String(i.kind || 'Idea').slice(0, 30), section: i.section || null, text: String(i.text || '').slice(0, 600), by: i.by || s.user, status: ['open', 'yes', 'no'].includes(i.status) ? i.status : 'open' })).filter((i) => i.text);
     d.editedBy = s.user; d.editedAt = new Date().toISOString(); writeJson(board(folder), d); return { ok: true };

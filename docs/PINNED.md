@@ -38,3 +38,8 @@ Not tested with a second person's Claude yet. Brandon doing this cold is the tes
 
 ## Known limits
 - Mumble cannot reliably tell made-up words from fast talking. Tacked-on "Thank you." style endings stay in "To check" for a person to judge.
+
+## Parked on 31 Dec 2026 (0.20.0)
+- Vertical cuts for TikTok and Shorts from a finished episode: a Publish-stage tool, after the full episode exists. Story Board ideas can already flag moments that would stand alone.
+- Assembler cannot yet add anything that is not from the recording: brand intro, outro, memes, sounds, outside clips, talking heads. Story Board holds them as sections and ideas until it can.
+- Marker: its review screen overlaps with Story Board's picking. Decide whether it becomes a background finder.

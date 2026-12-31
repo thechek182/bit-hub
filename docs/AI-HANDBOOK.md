@@ -1,6 +1,6 @@
 # BiT Hub AI Handbook
 
-Version 6, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
+Version 7, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
 
 ## What this is
 
@@ -142,6 +142,8 @@ When the person asks you to lay out or rework the video ("make it shorter", "ope
 { "formatVersion": 2, "layer": "storyboard", "addedBy": "story board", "draftedBy": "claude",
   "summary": "Two sentences: what this video is and how it is laid out.",
   "goal": 540,
+  "direction": { "kind": "Just having fun with it", "point": "What the episode is for, in the person's words.", "playUp": "...", "playDown": "...",
+                 "proposal": { "by": "claude", "kind": "...", "point": "...", "playUp": "...", "playDown": "..." } },
   "notes": [ { "text": "A note about the whole episode", "by": "claude" } ],
   "ideas": [ { "id": "c-1", "kind": "Meme", "section": "s6", "text": "The actual idea, specific enough to act on.", "by": "claude", "status": "open" } ],
   "sections": [ { "id": "s1", "title": "Building the Baroness", "purpose": "Why this part is in the video and what the viewer gets from it.",
@@ -150,12 +152,16 @@ When the person asks you to lay out or rework the video ("make it shorter", "ope
                   "extra": [ { "start": 508.0, "end": 520.5, "text": "the lines", "why": ["Sets up the next joke"] } ] } ] }
 ```
 
+- **`direction` is the point of the episode, and it comes before everything else.** Read it first. Every pick, every cut and the order of the sections must serve it. `kind`, `point`, `playUp` and `playDown` belong to the person: never write them. If they are empty, write your own read of the recording into `direction.proposal` and tell the person to open "Episode goals" and answer it. Do not pick moments by judgement for an episode that has no direction.
+- **Picking is a judgement, not a score.** When you pick, read the transcript and look at the stills for each candidate, and ask what the viewer feels: is the laugh real, does the reaction have its cause in the clip, does it serve the direction? For every moment you put in, write one plain sentence in the section's `why` map: `"why": { "mark-18467": "First Stone Cold sighting. Every later one calls back to this." }`. The person sees it next to the clip.
+- **Order is not recording order.** A moment from the end can open the episode as a tease. Give it its own section at the top, and say so with a `Foreshadow` idea.
+- Sections with `"standard": "intro"` and `"standard": "outro"` are the brand intro and the outro. Every episode has both. Leave them where they are.
 - `goal` is the length of the finished episode in seconds. The person sets it. Section `target`s should add up to about that.
 - `from` and `to` are the stretch of the **recording** this section draws on, in seconds. Sections are listed in the order they play, which need not be recording order. A section with `from` and `to` both `null` is **not from the recording**: an intro, a meme, an outside clip, a card. It is something to make or bring in. Assembler leaves those out for now.
 - **Which moments are in the video.** You do not list clips. For each section the tool takes Marker's moments inside `from`..`to`: kept ones are in; `added` holds ids of undecided moments that are in as well; `fitOut` holds ids of kept moments left out to fit the length; `must` (always in) and `removed` (never in) are the **person's** word and beat everything. A moment plays once: the first section that uses it has it.
 - **"Fit to the goal"** is the tool's own picking: it rewrites `added` and `fitOut` for every section by a simple score. When you pick by judgement instead, write `added` and `fitOut` yourself. Never change `must` or `removed`.
 - `extra` is for clips that are not marks but the story needs: a setup, a reaction, an establishing shot.
-- **`ideas` are how you suggest things.** `kind` is one of: Intro, Meme, Sound bite, Outside clip, Voiceover, Bridge, Running gag, Gap, Idea. `section` is the section id it belongs to, or `null` for the whole episode. Always write them with `"status": "open"`; the person answers each one ("Use it" makes it `yes`, "No" makes it `no`). Never change the status or the text of an idea a person has answered, and never bring back one they said no to. Ideas whose id starts with `auto-` belong to the tool.
+- **`ideas` are how you suggest things.** `kind` is one of: Intro, Outro, Meme, Sound bite, Outside clip, Talking heads, Voiceover, Bridge, Foreshadow, Running gag, Gap, Idea. Write every time you mention as minutes:seconds (54:54): the tool turns each one into a play button with the line said there. `section` is the section id it belongs to, or `null` for the whole episode. Always write them with `"status": "open"`; the person answers each one ("Use it" makes it `yes`, "No" makes it `no`). Never change the status or the text of an idea a person has answered, and never bring back one they said no to. Ideas whose id starts with `auto-` belong to the tool.
 - A good idea is specific and comes from the footage: quote the line, give the time, say what would go there. "Add a meme" is useless. "At 54:54 Trevor says to put a glass-shatter sound on every Stone Cold sighting: there are 6 in the picked clips" is an idea.
 
 Rules for a good board:

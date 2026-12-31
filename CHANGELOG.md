@@ -1,5 +1,13 @@
 # BiT Hub changelog
 
+## 0.20.0 - 2026-12-31
+- Story Board 0.4.0 has tabs: Episode goals, Outline, Ideas, Notes. No more one long column.
+- New tab, Episode goals: what kind of episode this is, the point of it in a sentence, what to play up and what to play down. This is the direction everything else is picked to serve. Claude can leave its own read there for you to accept or rewrite.
+- Every idea that mentions a time now has a play button for it, with the line said there.
+- Every new board starts with a Brand intro section and an Outro section. Older boards get an idea offering to add them. New idea kinds: Outro, Talking heads, Foreshadow.
+- A clip can carry a plain reason for being in the video, written by Claude when it picks by judgement.
+- AI Handbook version 7: the direction comes first, picking is a judgement with a reason, and the order need not follow the recording.
+
 ## 0.19.0 - 2026-12-31
 - Story Board 0.3.0 does the picking. Set the length you want for the episode and press "Fit to the goal": it shares the length out over the sections and picks the strongest moments for each one, from everything Marker found. Your keeps go first. Anything left out is listed under its section and can be put back with one click; anything you put in or take out stays that way.
 - Story Board holds the notes and ideas that shape the episode. Notes for the whole episode and for each section. Ideas (intro, meme, sound bite, outside clip, voiceover, bridge, running gag) from the tool, from Claude, or typed in by you, each with "Use it" or "No".
