@@ -17,6 +17,7 @@
       <button class="nav on" data-view="projects">Projects</button>
       <button class="nav" data-view="tools">Tools</button>
       <button class="nav" data-view="crew">Crew<span class="dot" id="crewDot"></span></button>
+      <button class="nav" data-view="utilities">Utilities</button>
       <button class="nav" data-view="changelog">Changelog</button>
     </nav>
     <div class="who">
@@ -61,6 +62,20 @@
       </div>
     </section>
 
+    <section id="view-utilities" class="view">
+      <header><h1>Utilities</h1></header>
+      <div class="util-card">
+        <h2>AI Handbook</h2>
+        <p>Claude can read a project's stills and transcript and answer what the tools could not: what is on screen, how names are spelled, what each quiet stretch is. The handbook tells any Claude chat how to do that for BiT Hub. It is kept in your projects folder, so Claude can read it there.</p>
+        <ol>
+          <li>In the Claude desktop app, start a chat and choose <b>Add folder</b> from the + menu. Add your BiT Hub projects folder: <b id="hbDir"></b></li>
+          <li>Click <b>Copy the starter message</b> below and paste it into that chat.</li>
+          <li>Tell Claude which project to work on.</li>
+        </ol>
+        <div class="util-row"><button id="hbCopy">Copy the starter message</button><button class="ghost" id="hbOpen">Open the handbook file</button><span class="msg" id="hbMsg"></span></div>
+        <details><summary>Read the handbook here</summary><pre id="hbText"></pre></details>
+      </div>
+    </section>
     <section id="view-changelog" class="view">
       <header><h1>Changelog</h1></header>
       <div id="changelog" class="log"></div>

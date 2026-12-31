@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 
-const TOOL_VERSION = '0.1.0';
+const TOOL_VERSION = '0.2.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -17,6 +17,45 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     for (const n of names) { const meta = readJson(path.join(dir, n, 'project.json')); if (meta) out.push({ folder: n, name: meta.name || n }); }
     return out;
   });
+  // The question list: everything the three tools were unsure of, in one place, with the answers recorded against it.
+  // Rebuilt each time from the layers. Answers already given (by Claude or a person) are kept.
+  const bare = (w) => String(w).toLowerCase().replace(/[^a-z0-9']/g, '');
+  ipcMain.handle('sense:questions', (e, folder) => {
+    const L = path.join(dirOf(folder), 'layers'); const file = path.join(L, 'questions.json');
+    const t = readJson(path.join(L, 'transcript.json')), w = readJson(path.join(L, 'watcher.json'));
+    const words = readJson(path.join(L, 'screen-words.json')), scenes = readJson(path.join(L, 'scenes.json'));
+    const old = {}; (((readJson(file) || {}).questions) || []).forEach((q) => { old[q.id] = q; });
+    const onScreen = {}; ((words && words.words) || []).forEach((x) => String(x.text).split(/\s+/).forEach((p) => { const k = bare(p); if (k.length >= 3) onScreen[k] = x; }));
+    const sc = (scenes && scenes.scenes) || []; const sceneAt = (m) => sc.find((x) => x.start <= m && m < x.end);
+    const out = []; const add = (q) => out.push(q);
+    if (w && !words) add({ id: 'screen-words', from: 'mumble', at: 0, ask: 'Nobody has read the screen yet. Which names and labels are written on screen?' });
+    if (w && !scenes) add({ id: 'scene-log', from: 'watcher', at: 0, ask: 'There is no scene log yet. What is on screen from start to finish?' });
+    sc.filter((x) => x.kind === 'unclear').forEach((x) => add({ id: 'scene-unclear-' + Math.round(x.start), from: 'watcher', at: x.start, end: x.end, ask: 'This scene could not be understood: ' + x.onScreen }));
+    ((w && w.quiet) || []).forEach((g) => {
+      const secs = Math.round(g.end - g.start); const here = sceneAt((g.start + g.end) / 2);
+      if (g.picture !== 'moving') add({ id: 'watcher-quiet-' + Math.round(g.start), from: 'listener', at: g.start, end: g.end, ask: 'Nobody talks for ' + secs + ' seconds and the screen looks ' + g.picture + '. Is anything happening?',
+        auto: here && here.kind !== 'unclear' ? { answer: 'Scene: ' + here.title + '. ' + here.onScreen, evidence: 'the scene log' } : null });
+      else if (secs >= 8) add({ id: 'scene-quiet-' + Math.round(g.start), from: 'listener', at: g.start, end: g.end, ask: 'Nobody talks for ' + secs + ' seconds. What is on screen?',
+        auto: here && here.kind !== 'unclear' ? { answer: 'Scene: ' + here.title + '. ' + here.onScreen, evidence: 'the scene log' } : null });
+    });
+    let n = 0;
+    ((t && t.segments) || []).forEach((seg) => {
+      if (seg.kind !== 'speech' || seg.checked || n >= 80) return;
+      const doubt = seg.words.find((x, i) => !x.ok && !x.by && !x.bleed && bare(x.w).length >= 3 && (x.faint || x.phantom || x.p < (i === 0 ? 0.08 : 0.15)));
+      if (!doubt) return; n++;
+      const hit = onScreen[bare(doubt.w)];
+      add({ id: 'mumble-' + seg.id, from: 'mumble', at: seg.start, end: seg.end, ask: 'Mumble is not sure of "' + doubt.w.replace(/[.,!?]+$/, '') + '" in ' + (seg.speaker || 'someone') + '\'s line: "' + seg.text.slice(0, 140) + '"',
+        auto: hit ? { answer: 'That word is written on screen (' + hit.where + ').', evidence: 'screen words' } : null });
+    });
+    const questions = out.map((q) => {
+      const was = old[q.id]; const auto = q.auto; delete q.auto;
+      if (was && was.status && was.status !== 'open' && was.answeredBy !== 'bit sense') return Object.assign(q, { status: was.status, answer: was.answer || null, evidence: was.evidence || null, answeredBy: was.answeredBy || null });
+      if (auto) return Object.assign(q, { status: 'answered', answer: auto.answer, evidence: auto.evidence, answeredBy: 'bit sense' });
+      return Object.assign(q, { status: 'open', answer: null, evidence: null, answeredBy: null });
+    }).sort((a, b) => a.at - b.at);
+    try { fs.mkdirSync(L, { recursive: true }); fs.writeFileSync(file + '.part', JSON.stringify({ formatVersion: 1, layer: 'questions', addedBy: 'bit sense', updated: new Date().toISOString(), questions }, null, 1)); fs.renameSync(file + '.part', file); } catch (err) { /* read-only folder: still show them */ }
+    return { ok: true, questions };
+  });
   ipcMain.handle('sense:state', (e, folder) => {
     const L = path.join(dirOf(folder), 'layers');
     let recs = []; try { recs = fs.readdirSync(path.join(dirOf(folder), 'source')).filter((f) => MEDIA.includes(path.extname(f).toLowerCase())); } catch (err) { recs = []; }
@@ -29,6 +68,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
       listener: li ? { at: when(path.join(L, 'listener.json')), counts: (li.summary || {}).counts || {} } : null,
       watcher: w ? { at: when(path.join(L, 'watcher.json')), stills: (w.summary || {}).stills || 0, quiet: (w.quiet || []).length, sawListener: (w.quiet || []).length > 0 || (w.stills || []).some((s) => s.why.includes('laugh') || s.why.includes('loud')) } : null,
       screenWords: words ? { at: when(path.join(L, 'screen-words.json')), count: (words.words || []).length, by: words.addedBy || null, sample: (words.words || []).slice(0, 8).map((x) => x.text) } : null,
+      pendingLooks: (((readJson(path.join(L, 'look-requests.json')) || {}).requests) || []).filter((r) => !r.done).length,
       scenes: scenes ? { at: when(path.join(L, 'scenes.json')), count: (scenes.scenes || []).length, by: scenes.addedBy || null } : null
     };
   });

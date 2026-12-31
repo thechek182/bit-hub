@@ -19,3 +19,12 @@
 .s-running { border-left-color: #fff; } .s-running .badge { background: #fff; color: #06100a; }
 .s-waiting, .s-blocked { opacity: .6; }
 .sn-foot { max-width: 980px; color: var(--mute); font-size: 12px; margin-top: 12px; line-height: 1.5; }
+
+.sn-looks { max-width: 980px; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; padding: 12px 16px; border: 1px solid #6fd3ff; border-radius: 8px; color: #6fd3ff; }
+.sn-q { max-width: 980px; margin-top: 16px; border: 1px solid var(--line); border-radius: 8px; background: #0d100e; padding: 16px; }
+.sn-q h2 { margin: 0 0 4px; } .sn-q .why { color: var(--mute); font-size: 13px; margin-bottom: 10px; }
+.sn-qlist { max-height: 46vh; overflow-y: auto; }
+.sn-qrow { display: grid; grid-template-columns: 56px 80px 1fr; gap: 10px; padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,.05); font-size: 13px; }
+.sn-qrow .t { font: 12px var(--mono); color: var(--phos); } .sn-qrow .from { font: 700 10px var(--mono); letter-spacing: 1px; text-transform: uppercase; color: var(--mute); padding-top: 2px; }
+.sn-qrow .ans { color: #6fd3ff; margin-top: 3px; }
+.tw-body { overflow-y: auto; }

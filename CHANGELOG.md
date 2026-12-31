@@ -1,5 +1,11 @@
 # BiT Hub changelog
 
+## 0.13.0 - 2026-12-31
+- New hub tab: Utilities, with the AI Handbook. It tells any Claude chat how to read a BiT Hub project and what to write back. Three steps to set Claude up, and a button that copies the starter message. The handbook is kept in the projects folder so Claude can read it there.
+- BiT Sense 0.2.0: the question list. Everything the tools were unsure of, in one place. The tools answer each other where they can (a doubted word that is written on screen, a quiet stretch the scene log already explains). Claude answers the rest. Only what nobody can settle is marked for you.
+- Closer looks. Claude can ask for more stills of any moment it is unsure about. BiT Sense shows the request and takes them with one button.
+- Watcher 0.2.0 makes contact sheets itself (grids of stills with the time printed on each), so any Claude can read a recording without extra setup.
+
 ## 0.12.0 - 2026-12-31
 - New: BiT Sense 0.1.0. One checklist for understanding a recording. It runs Watcher, Listener and Watcher again in the right order with one button, and shows which steps are done, which need you (tagging tracks in Mumble) and which need Claude (reading the screen, writing the scene log).
 - BiT Sense has no engine of its own. Mumble, Listener and Watcher stay separate tools.

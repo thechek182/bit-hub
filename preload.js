@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('hub', {
   setUser: (u) => ipcRenderer.invoke('hub:setUser', u),
   checkUpdate: (fresh) => ipcRenderer.invoke('hub:checkUpdate', !!fresh),
   restart: () => ipcRenderer.invoke('hub:restart'),
+  handbook: () => ipcRenderer.invoke('handbook:get'),
+  openHandbook: () => ipcRenderer.invoke('handbook:open'),
   published: () => ipcRenderer.invoke('hub:published'),
   publish: () => ipcRenderer.invoke('hub:publish'),
   onPublishLog: (fn) => ipcRenderer.on('hub:publishLog', (e, line) => fn(line)),
@@ -23,7 +25,8 @@ contextBridge.exposeInMainWorld('hub', {
     status: () => ipcRenderer.invoke('sense:status'),
     remember: (folder) => ipcRenderer.invoke('sense:remember', folder),
     projects: () => ipcRenderer.invoke('sense:projects'),
-    state: (folder) => ipcRenderer.invoke('sense:state', folder)
+    state: (folder) => ipcRenderer.invoke('sense:state', folder),
+    questions: (folder) => ipcRenderer.invoke('sense:questions', folder)
   },
   cutter: {
     status: () => ipcRenderer.invoke('cutter:status'),
@@ -40,6 +43,7 @@ contextBridge.exposeInMainWorld('hub', {
     run: (folder) => ipcRenderer.invoke('watcher:run', folder),
     cancel: () => ipcRenderer.invoke('watcher:cancel'),
     showStills: (folder) => ipcRenderer.invoke('watcher:showStills', folder),
+    look: (folder) => ipcRenderer.invoke('watcher:look', folder),
     onProgress: (fn) => ipcRenderer.on('watcher:progress', (e, m) => fn(m))
   },
   listener: {

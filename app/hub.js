@@ -162,6 +162,14 @@
   });
   window.hub.onPublishLog((line) => { $('pubState').textContent = line; });
   drawPublish();
+  // Utilities: the AI Handbook
+  async function loadHandbook() {
+    const r = await window.hub.handbook(); if (!r) return;
+    $('hbDir').textContent = r.projectsDir; $('hbText').textContent = r.text;
+    $('hbCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.starter); $('hbMsg').textContent = 'Copied. Paste it into your Claude chat.'; } catch (e) { $('hbMsg').textContent = 'Could not copy. Open the handbook file and tell Claude to read it.'; } };
+    $('hbOpen').onclick = () => window.hub.openHandbook();
+  }
+  loadHandbook();
   $('check').addEventListener('click', () => checkUpdate(false));
   window.addEventListener('focus', () => checkUpdate(true));
   setTimeout(() => checkUpdate(true), 5000);

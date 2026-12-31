@@ -11,7 +11,7 @@ import os
 import sys
 import time
 
-ENGINE_VERSION = "0.2.0"
+ENGINE_VERSION = "0.3.0"
 FROZEN = 0.01         # below this, nothing on screen changed since the last look
 EVERY = 30.0          # a backstop still at least this often
 STILL_WIDTH = 960
@@ -175,8 +175,63 @@ def scan(a):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
     os.replace(tmp, a.out)
-    say("done", out=a.out, scenes=len(scenes), stills=len(stills), quiet=count, pictures=int(len(times)))
+    say("stage", text="Making contact sheets")
+    stills.sort(key=lambda s: s["t"])
+    over = []
+    for b in range(0, int(total) + 30, 30):
+        c = [s for s in stills if b <= s["t"] < b + 30]
+        if c:
+            over.append(sorted(c, key=lambda s: (0 if "regular" in s["why"] else 1, s["t"]))[0])
+    n1 = make_sheets(a.stills, over, "overview")
+    n2 = make_sheets(a.stills, [s for s in stills if "quiet" in s["why"]], "quiet")
+    say("done", out=a.out, scenes=len(scenes), stills=len(stills), quiet=count, pictures=int(len(times)), sheets=n1 + n2)
     return 0
+
+
+FONT = {"0": "111101101101111", "1": "010110010010111", "2": "111001111100111", "3": "111001111001111", "4": "101101111001001", "5": "111100111001111",
+        "6": "111100111101111", "7": "111001001001001", "8": "111101111101111", "9": "111101111001111", ":": "000010000010000"}
+
+
+def make_sheets(stills_dir, stills, prefix, per=25, cols=5, tw=384, th=216):
+    """Contact sheets: many stills on one picture, each with its time burned in, so a reader (Claude) can take in a whole stretch at once."""
+    import av
+    import numpy as np
+    out_dir = os.path.join(stills_dir, "sheets")
+    os.makedirs(out_dir, exist_ok=True)
+    for f in os.listdir(out_dir):
+        if f.startswith(prefix):
+            os.remove(os.path.join(out_dir, f))
+    index = []
+    bar = 18
+    for k in range(0, len(stills), per):
+        chunk = stills[k:k + per]
+        rows = (len(chunk) + cols - 1) // cols
+        sheet = np.full((rows * (th + bar), cols * tw, 3), 10, dtype=np.uint8)
+        name = "%s-%02d.jpg" % (prefix, k // per + 1)
+        for i, s in enumerate(chunk):
+            x, y = (i % cols) * tw, (i // cols) * (th + bar)
+            try:
+                with av.open(os.path.join(stills_dir, s["file"])) as c:
+                    fr = next(c.decode(video=0))
+                sheet[y + bar:y + bar + th, x:x + tw] = fr.reformat(width=tw, height=th, format="rgb24").to_ndarray()
+            except Exception:  # noqa: BLE001 - a missing still leaves a dark tile
+                pass
+            t = int(s["t"])
+            label = "%d:%02d" % (t // 60, t % 60)
+            for n, ch in enumerate(label):
+                g = FONT.get(ch)
+                if not g:
+                    continue
+                for p, bit in enumerate(g):
+                    if bit == "1":
+                        px, py = x + 5 + n * 12 + (p % 3) * 3, y + 2 + (p // 3) * 3
+                        sheet[py:py + 3, px:px + 3] = (120, 255, 150)
+            index.append({"sheet": name, "row": i // cols + 1, "column": i % cols + 1, "t": s["t"], "file": s["file"], "why": s.get("why", [])})
+        h = sheet.shape[0] - sheet.shape[0] % 2
+        write_jpeg(av.VideoFrame.from_ndarray(np.ascontiguousarray(sheet[:h]), format="rgb24").reformat(format="yuvj420p"), os.path.join(out_dir, name))
+    with open(os.path.join(out_dir, prefix + "-index.json"), "w", encoding="utf-8") as f:
+        json.dump({"note": "Each sheet is a grid of stills, left to right then top to bottom. The time of each still is printed above it.", "tiles": index}, f, indent=1)
+    return len(set(i["sheet"] for i in index))
 
 
 def look(a):
@@ -210,7 +265,9 @@ def look(a):
         with open(a.out + ".part", "w", encoding="utf-8") as f:
             json.dump(layer, f, ensure_ascii=False)
         os.replace(a.out + ".part", a.out)
-    say("done", stills=len(made), files=[m["file"] for m in made])
+    closer = sorted([{"t": int(f[1:7]) / 10.0, "file": f, "why": ["closer look"]} for f in os.listdir(a.stills) if f.startswith("c") and f.endswith(".jpg")], key=lambda s: s["t"])
+    sheets = make_sheets(a.stills, closer, "closer")
+    say("done", stills=len(made), sheets=sheets)
     return 0
 
 

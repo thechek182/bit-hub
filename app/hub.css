@@ -132,3 +132,9 @@ td.rec { font-size: 12px; color: var(--mute); max-width: 260px; overflow: hidden
 td.rec button { padding: 6px 12px; }
 .drophint { font-size: 11px; margin-top: 4px; white-space: normal; }
 tr.drop td { background: rgba(120,255,160,.08); }
+
+.util-card { border: 1px solid var(--line); border-radius: 8px; background: #0d100e; padding: 20px 22px; max-width: 860px; }
+.util-card h2 { margin-top: 0; } .util-card p, .util-card li { color: var(--mute); line-height: 1.55; } .util-card b { color: #e8efe9; }
+.util-row { display: flex; gap: 10px; align-items: center; margin: 16px 0; }
+.util-card pre { white-space: pre-wrap; font: 12px/1.5 var(--mono); color: var(--mute); background: #070908; border: 1px solid var(--line); border-radius: 6px; padding: 14px; max-height: 420px; overflow: auto; }
+.util-card summary { cursor: pointer; color: var(--phos); }

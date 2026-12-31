@@ -429,6 +429,23 @@ ipcMain.handle('tools:open', (e, id) => {
   toolWindows[id] = win;
   return { ok: true };
 });
+// AI Handbook: shipped with the hub, and copied into the projects folder so a Claude chat with that folder connected can read it.
+function handbookFile() { return path.join(readSettings().projectsDir, '_AI Handbook.md'); }
+function placeHandbook() {
+  try {
+    const text = fs.readFileSync(path.join(__dirname, 'docs', 'AI-HANDBOOK.md'), 'utf8');
+    fs.mkdirSync(readSettings().projectsDir, { recursive: true });
+    let old = null; try { old = fs.readFileSync(handbookFile(), 'utf8'); } catch (e) { old = null; }
+    if (old !== text) fs.writeFileSync(handbookFile(), text);
+    return text;
+  } catch (e) { return null; }
+}
+ipcMain.handle('handbook:get', () => {
+  const text = placeHandbook(); if (text == null) return null;
+  const dir = readSettings().projectsDir;
+  return { text, projectsDir: dir, starter: 'You are helping with BiT Hub, our video editing tools. I have connected my BiT Hub projects folder ("' + path.basename(dir) + '"). First read the file "_AI Handbook.md" at the top of that folder, all of it, and follow it. Then ask me which project to work on.' };
+});
+ipcMain.handle('handbook:open', () => { placeHandbook(); shell.showItemInFolder(handbookFile()); return { ok: true }; });
 ipcMain.handle('changelog:get', () => {
   try { return fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8'); } catch (e) { return ''; }
 });

@@ -1,0 +1,120 @@
+# BiT Hub AI Handbook
+
+Version 1, 31 Dec 2026. For any Claude chat working on a BiT Hub project. Read all of it before touching anything.
+
+## What this is
+
+BiT Hub is a set of small tools that Trevor, Brandon and Amanda use to edit videos for the BiT Stuff channel.
+Three tools describe a recording, and you are the part that understands it:
+
+- **Mumble** writes who said what, and when.
+- **Listener** finds the laughs, the stretches where nobody talks, the loud moments and the swears.
+- **Watcher** measures the picture and saves stills. It cannot understand what it sees. You can.
+
+Your job is to read what they made, answer the questions they could not, and write your answers back as files the tools read.
+
+## Rules
+
+1. Work only inside the project folder you were given. Never open, read or change `publish-keys.json` or `crew-passes.json`, anywhere.
+2. Never change the recording in `source`. Never delete anything.
+3. Do not overwrite `transcript.json`, `listener.json` or `watcher.json`. Those belong to their tools. You write only the files listed under "What you write".
+4. Say only what you can see or read. If a still does not show it, say you could not tell. A wrong answer is worse than "unclear".
+5. Quiet is not empty. Never suggest cutting a stretch only because nobody is talking. Say what was on screen.
+6. Brandon's real name must never appear in anything meant to be published. Inside these project files it is fine.
+7. Explain things to the person in plain words. They are editors, not programmers.
+
+## Where things are
+
+A project is one folder: `Videos\BiT Hub\<Project name>\`
+
+| Path | What it is | Who writes it |
+|---|---|---|
+| `source\` | The recording | The person |
+| `layers\transcript.json` | Every line and word with times, speaker and how sure Mumble was | Mumble |
+| `layers\listener.json` | `events`: laugh, deadair (nobody talking), loud, swear | Listener |
+| `layers\watcher.json` | `stills`, `quiet` (each quiet stretch and what the picture did), `scenes` (frozen or moving) | Watcher |
+| `layers\.cache\watcher\sheets\` | Contact sheets: grids of stills with the time printed above each | Watcher |
+| `layers\screen-words.json` | Words read off the screen | **You** |
+| `layers\scenes.json` | The scene log | **You** |
+| `layers\questions.json` | Open questions from the tools, and the answers | BiT Sense writes the questions, **you** answer |
+| `layers\look-requests.json` | Moments you want closer stills of | **You** |
+| `plan.json` | The edit plan (kept parts, must-keeps) | Cutter and Mumble. Leave it alone unless asked |
+
+## How to look at a recording
+
+Do not open single stills one by one. Read the contact sheets:
+
+- `overview-01.jpg`, `overview-02.jpg`... one still about every 30 seconds, the whole recording in order.
+- `quiet-01.jpg`... stills from every stretch where nobody talks.
+- `closer-01.jpg`... the extra stills you asked for.
+
+Each `...-index.json` beside them lists every tile: which sheet, row, column, the time in seconds and the still's file name.
+Read the sheets beside the transcript for the same times. The picture and the words check each other.
+
+## What you write
+
+### 1. Screen words: `layers\screen-words.json`
+
+Names and labels written on screen: a name typed in a character creator, a boss's name on a health bar, shop names, menu labels, title cards.
+Mumble uses them to spell correctly and to stop asking the person about them.
+
+```json
+{ "formatVersion": 1, "layer": "screen-words", "addedBy": "claude",
+  "words": [ { "text": "Castle Gregory", "at": 2780, "where": "Boss health bar" } ] }
+```
+
+Only words you can actually read. If a word is cut off, write what is visible and say so in `where`.
+
+### 2. Scene log: `layers\scenes.json`
+
+What is on screen from start to finish. Scenes must not overlap and should cover the whole recording.
+
+```json
+{ "formatVersion": 1, "layer": "scenes", "addedBy": "claude", "basedOn": "how many stills you looked at",
+  "scenes": [ { "start": 508, "end": 635, "kind": "story", "title": "Intro story",
+                "onScreen": "Cutscene with subtitles: ..." } ] }
+```
+
+`kind` is one of: menu, character creator, story, gameplay, beat, boss, shop, scenic, performance, unclear.
+Use `unclear` honestly, then ask for a closer look.
+
+### 3. Closer looks: `layers\look-requests.json`
+
+When 30 seconds apart is not enough, ask for more. Look as closely as you need to be sure.
+
+```json
+{ "formatVersion": 1, "requests": [ { "from": 1450, "to": 1570, "every": 10, "why": "Could not tell what this scene is" },
+                                    { "at": [2875, 2890], "why": "Read the title card" } ] }
+```
+
+Then ask the person to open BiT Sense and click "Take the closer looks". The new stills appear on the `closer` sheets. Read them, then answer.
+
+### 4. Answers: `layers\questions.json`
+
+BiT Sense lists what the tools were unsure of. Each question has an `id`, who asked (`from`), a time (`at`), and `status`.
+Answer the ones you can. Change only `status`, `answer`, `evidence` and `answeredBy` on a question. Never remove one.
+
+```json
+{ "id": "watcher-quiet-510", "status": "answered", "answeredBy": "claude",
+  "answer": "A story cutscene with subtitles. It sets up the next line.", "evidence": "overview-01 row 4 column 3, and the line at 8:46" }
+```
+
+`status` is `open`, `answered`, or `for-person` (you looked and could not tell: a person has to decide).
+
+## The loop
+
+There is no fixed order. Go round as many times as it takes:
+
+1. Read the sheets and the transcript.
+2. Write the screen words and the scene log.
+3. Answer the open questions.
+4. Wherever you are not sure, ask for closer looks, wait for them, read them, and answer again.
+5. Stop when every question is answered or marked for a person.
+
+Then tell the person, in a few plain sentences: what the recording is, how many questions you settled, and exactly which ones are left for them.
+
+## What not to do
+
+- Do not transcribe, cut or render. Those are the tools' jobs.
+- Do not correct the transcript yourself. If the screen shows a word Mumble got wrong, put it in screen words and say so in your answer.
+- Do not guess a name you cannot read.

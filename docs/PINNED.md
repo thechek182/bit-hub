@@ -5,7 +5,7 @@ Things only Trevor can do, saved here so they are not lost. Newest list: 30 Dec 
 ## To do when you are back at it
 1. **Redo the 12 restored lines.** Open Ultimate Drummer in Mumble, click "To check", and answer the underlined word on each (click the word).
 2. **Run `Set up Crew.bat` once more.** Until then, what Mumble learns from your corrections stays on your PC and does not reach Brandon.
-3. **Try the current version yourself, then click Publish** (under the version number in the hub). Brandon is on 0.6.3. He is missing Add recording, Share, the word menu, Spot check, tags, and the new Listener, Watcher, Cutter and Assembler tools.
+3. **Try the current version yourself, then click Publish** (under the version number in the hub). Brandon is on 0.6.3. He is missing Add recording, Share, the word menu, Spot check, tags, the Utilities tab, and the new BiT Sense, Listener, Watcher, Cutter and Assembler tools.
 4. **Run one Spot check** in Mumble (the "Spot check" filter). 30 lines, Right or Wrong on each. It gives the first real number for what Mumble misses.
 5. **Brandon, cold.** Share the Ultimate Drummer project to him and say nothing. Wherever he gets stuck is a bug in the tool.
 6. **Amanda** still needs the install link and her crew pass.
@@ -19,6 +19,12 @@ Things only Trevor can do, saved here so they are not lost. Newest list: 30 Dec 
 - Watcher (new tool, first half): the whole thing. Run Listener first, then open Watcher, pick Ultimate Drummer, click Watch. Look through "Nobody talking"
 - Cutter (new tool, early form): the whole thing. Open it, pick Ultimate Drummer, mark a few parts, click "Play the cut"
 - Assembler (new tool, early form): the whole thing. After marking parts in the Cutter, open it and click "Make the video". Check the picture and sound stay together at every join, and note how long it takes
+
+## For Brandon (and Amanda) to use Claude on their own projects
+1. Publish first, so they have BiT Hub 0.13.0 or newer.
+2. In BiT Hub they open Utilities, AI Handbook, and follow the three steps there (add the projects folder to a Claude chat, copy the starter message, paste it).
+3. In BiT Sense they click "Run what can run now", then tell their Claude the project is ready to read.
+Not tested with a second person's Claude yet. Brandon doing this cold is the test.
 
 ## Decisions waiting on you
 - **How Watcher gets to understand the picture (its second half).** Three ways: Claude looks at the stills (they would leave your PC), a vision model on your graphics card (nothing leaves, weaker), or both. Claude has not looked at any still from your recordings and will not until you say yes.

@@ -29,7 +29,7 @@
     add('watch1', 'watcher', 'Watcher takes a first look', 'Stills across the whole recording, so the screen can be read before anything is transcribed.',
       !d.recording ? 'blocked' : (w ? 'done' : 'ready'), !d.recording ? 'Add the recording on the Projects screen in BiT Hub first.' : (w ? w.stills + ' stills saved' : 'About a minute.'), { run: () => hub.watcher.run(S.folder) });
     add('words', 'claude', 'Read the screen', 'Names, boss names and menu labels that are written on screen. Mumble then knows how to spell them and stops asking about them.',
-      d.screenWords ? 'done' : (w ? 'claude' : 'waiting'), d.screenWords ? d.screenWords.count + ' words: ' + d.screenWords.sample.join(', ') + (d.screenWords.count > 8 ? '...' : '') : (w ? 'Claude does this by looking at the stills. Tell Claude this project is ready to read.' : 'Needs the first look.'));
+      d.screenWords ? 'done' : (w ? 'claude' : 'waiting'), d.screenWords ? d.screenWords.count + ' words: ' + d.screenWords.sample.join(', ') + (d.screenWords.count > 8 ? '...' : '') : (w ? 'Claude does this by looking at the stills. Set Claude up from Utilities, AI Handbook in BiT Hub, then tell it this project is ready to read.' : 'Needs the first look.'));
     add('mumble', 'mumble', 'Mumble transcribes', 'Who said what, and when.',
       t ? 'done' : (d.recording ? 'you' : 'waiting'), t ? t.lines + ' spoken lines, ' + t.checked + ' checked by a person' : 'Open Mumble, say who is on each track, and transcribe. This is the one step that needs you.', { open: 'mumble', late: t && d.screenWords && d.screenWords.at > t.at });
     add('listen', 'listener', 'Listener listens', 'The laughs, the quiet stretches, the loud moments and the swears.',
@@ -38,7 +38,7 @@
     add('watch2', 'watcher', 'Watcher looks again', 'A still of every quiet stretch, laugh and loud moment, now that Listener has found them.',
       !li ? 'waiting' : (fresh ? 'done' : 'ready'), fresh ? w.quiet + ' quiet stretches with stills' : (li ? 'About a minute.' : 'Needs Listener.'), { run: () => hub.watcher.run(S.folder) });
     add('scenes', 'claude', 'Scene log', 'What is on screen from start to finish. Cutter shows it beside the transcript.',
-      d.scenes ? 'done' : (fresh ? 'claude' : 'waiting'), d.scenes ? d.scenes.count + ' scenes, written by ' + cap(d.scenes.by) : (fresh ? 'Claude writes this from the stills. Tell Claude this project is ready to read.' : 'Needs the second look.'));
+      d.scenes ? 'done' : (fresh ? 'claude' : 'waiting'), d.scenes ? d.scenes.count + ' scenes, written by ' + cap(d.scenes.by) : (fresh ? 'Claude writes this from the stills. Set Claude up from Utilities, AI Handbook in BiT Hub, then tell it this project is ready to read.' : 'Needs the second look.'));
     return steps;
   }
   const LABEL = { done: 'Done', ready: 'Can run now', you: 'Needs you', claude: 'Needs Claude', waiting: 'Waiting', blocked: 'Blocked', running: 'Running', failed: 'Did not finish' };
@@ -66,6 +66,33 @@
       row.appendChild(right); list.appendChild(row);
     });
     b.appendChild(list);
+    if (d.pendingLooks) {
+      const lk = el('div', 'sn-looks'); lk.appendChild(el('span', null, 'Claude asked for a closer look at ' + d.pendingLooks + (d.pendingLooks === 1 ? ' spot' : ' spots') + ' in this recording.'));
+      const bt = el('button', null, 'Take the closer looks'); bt.disabled = S.busy;
+      bt.addEventListener('click', async () => { S.busy = true; bt.disabled = true; note('Taking the closer looks. Leave this window open.'); const r = await hub.watcher.look(S.folder); S.busy = false; await draw(); note(r.ok ? 'Done: ' + r.stills + ' new stills. Tell Claude they are ready.' : r.error); });
+      lk.appendChild(bt); b.appendChild(lk);
+    }
+    const qr = await api.questions(p.folder); const qs = qr.questions || [];
+    if (qs.length) {
+      const open = qs.filter((q) => q.status === 'open').length, you = qs.filter((q) => q.status === 'for-person').length, done = qs.length - open - you;
+      const card = el('div', 'sn-q');
+      card.appendChild(el('h2', null, 'Questions: ' + done + ' answered, ' + open + ' open' + (you ? ', ' + you + ' for you' : '')));
+      card.appendChild(el('div', 'why', 'Everything the tools were not sure of. The tools answer each other where they can. Claude answers the rest from the stills. Only what nobody can settle comes to you.'));
+      const tabs = el('div', 'mm-filters'); const listEl = el('div', 'sn-qlist');
+      const show = (k) => {
+        listEl.innerHTML = ''; tabs.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c.dataset.k === k));
+        const rows = qs.filter((q) => (k === 'open' ? q.status === 'open' : k === 'you' ? q.status === 'for-person' : q.status === 'answered'));
+        if (!rows.length) listEl.appendChild(el('div', 'empty', 'None.'));
+        rows.slice(0, 200).forEach((q) => {
+          const r = el('div', 'sn-qrow'); const t = Math.floor(q.at);
+          r.appendChild(el('span', 't', Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'))); r.appendChild(el('span', 'from', cap(q.from)));
+          const m = el('div'); m.appendChild(el('div', null, q.ask)); if (q.answer) m.appendChild(el('div', 'ans', cap(q.answeredBy || '') + ': ' + q.answer + (q.evidence ? '  (from ' + q.evidence + ')' : ''))); r.appendChild(m);
+          listEl.appendChild(r);
+        });
+      };
+      [['open', 'Open (' + open + ')'], ['you', 'For you (' + you + ')'], ['done', 'Answered (' + done + ')']].forEach(([k, label]) => { const c = el('button', 'chip', label); c.dataset.k = k; c.addEventListener('click', () => show(k)); tabs.appendChild(c); });
+      card.appendChild(tabs); card.appendChild(listEl); b.appendChild(card); show(you ? 'you' : (open ? 'open' : 'done'));
+    }
     b.appendChild(el('div', 'sn-foot', 'BiT Sense runs nothing of its own. Mumble, Listener and Watcher stay separate tools: it only runs them in the order that lets each one help the next. Everything stays in the project folder on this PC until Claude is asked to read it.'));
   }
 

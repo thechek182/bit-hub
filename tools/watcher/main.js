@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.1.1';
+const TOOL_VERSION = '0.2.0';
 
 exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings, readJson }) {
   // Watcher borrows the private Python that Mumble sets up.
@@ -79,6 +79,36 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
         const stopped = running !== child; running = null;
         if (done && code === 0) return resolve({ ok: true, stills: done.stills });
         resolve({ ok: false, cancelled: stopped, error: stopped ? 'Stopped.' : (error || ('Watcher stopped unexpectedly. ' + errText.trim().split('\n').pop())) });
+      });
+    });
+  });
+  // Closer looks: Claude (or a person) lists moments in layers/look-requests.json. This takes the stills.
+  ipcMain.handle('watcher:look', async (e, folder) => {
+    if (running) return { ok: false, error: 'Watcher is already working on a recording.' };
+    if (!engineReady()) return { ok: false, error: 'Open Mumble once first. It sets up what Watcher needs.' };
+    const file = path.join(projectDir(folder), 'layers', 'look-requests.json'); const d = readJson(file);
+    const todo = ((d && d.requests) || []).filter((r) => !r.done); if (!todo.length) return { ok: true, stills: 0 };
+    const rec = recordingOf(folder); if (!rec) return { ok: false, error: 'This project has no video recording.' };
+    let times = [];
+    todo.forEach((r) => {
+      (Array.isArray(r.at) ? r.at : (r.at != null ? [r.at] : [])).forEach((x) => times.push(Number(x)));
+      if (r.from != null && r.to != null) { const step = Math.max(0.5, Number(r.every) || 5); for (let x = Number(r.from); x <= Number(r.to) && times.length < 400; x += step) times.push(x); }
+    });
+    times = [...new Set(times.filter((x) => Number.isFinite(x) && x >= 0).map((x) => Math.round(x * 10) / 10))].sort((a, b) => a - b).slice(0, 300);
+    if (!times.length) return { ok: false, error: 'The closer-look list has no usable times in it.' };
+    const args = [engineScript(), 'look', '--input', path.join(projectDir(folder), 'source', rec), '--stills', stillsDir(folder), '--times', times.join(','), '--out', layerFile(folder)];
+    return await new Promise((resolve) => {
+      let out = ''; let errText = ''; let child;
+      try { child = spawn(venvPython(), args, { windowsHide: true, env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }) }); } catch (err) { return resolve({ ok: false, error: 'Watcher could not start: ' + err.message }); }
+      running = child;
+      child.stdout.on('data', (x) => { out += String(x); }); child.stderr.on('data', (x) => { errText = (errText + String(x)).slice(-400); });
+      child.on('error', (err) => { running = null; resolve({ ok: false, error: 'Watcher could not start: ' + err.message }); });
+      child.on('close', (code) => {
+        running = null;
+        if (code !== 0 || !/"event": "done"/.test(out)) return resolve({ ok: false, error: 'The closer looks did not finish. ' + errText.trim().split('\n').pop() });
+        const now = new Date().toISOString(); d.requests.forEach((r) => { if (!r.done) { r.done = true; r.doneAt = now; } });
+        try { fs.writeFileSync(file, JSON.stringify(d, null, 1)); } catch (err) { /* leave as is */ }
+        resolve({ ok: true, stills: times.length });
       });
     });
   });
