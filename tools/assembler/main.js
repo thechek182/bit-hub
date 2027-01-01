@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.3.1';
+const TOOL_VERSION = '0.4.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v'];
 
 exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings, readJson }) {
@@ -57,6 +57,9 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     const need = parts.reduce((x, p) => x + (p.end - p.start), 0) * 2.5 * 1048576;   // generous guess: 2.5 MB a second
     try { const free = fs.statfsSync(rendersDir(folder)); if (free.bavail * free.bsize < need + 500 * 1048576) return { ok: false, error: 'There is not enough free space on this drive to make the video.' }; } catch (err) { /* cannot tell: try anyway */ }
     const args = [engineScript(), 'render', '--input', path.join(projectDir(folder), 'source', rec), '--plan', path.join(projectDir(folder), 'plan.json'), '--out', out];
+    // Mumble recorded which sound track each of you is on. With that, Assembler makes its own mix: voices at full, the game held under them.
+    const tr = readJson(path.join(projectDir(folder), 'layers', 'transcript.json')); const voices = [...new Set(((tr && tr.segments) || []).map((x) => x.track).filter((x) => Number.isInteger(x) && x > 0))].sort();
+    if (voices.length) { const top = Math.max(...voices); const game = []; for (let k = 1; k <= top + 1; k++) if (!voices.includes(k)) game.push(k); args.push('--voices', voices.join(','), '--game', game.join(',')); }
     return await new Promise((resolve) => {
       let error = null, done = null, buf = '', errText = ''; let child;
       try { child = spawn(venvPython(), args, { windowsHide: true, env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }) }); }

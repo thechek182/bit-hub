@@ -1,5 +1,11 @@
 # BiT Hub changelog
 
+## 0.32.0 - 2027-01-01
+- The static is found. It is not the tools: it is the game's own sound, which by the end of the recording is as loud as your voices and very noisy. Assembler 0.4.0 now makes its own mix from the separate tracks: your voices at full, the game held well under them, clip by clip.
+- Story Board 0.12.0: "Make the video" no longer breaks when you click away while it is working. The button says "Making the video...", and when it is done a green box says so and stays there, with the name, the length and a "Show the file" button.
+- Every clip on the board can be made longer or shorter at either end, two seconds a click. "Start earlier" shows more of what led to a moment.
+- AI Handbook version 16: a reaction needs its cause.
+
 ## 0.31.0 - 2027-01-01
 From watching the first full episode.
 - No more cuts in the middle of a word. Both voices are on the same sound, so a cut that was clean for one of you could chop the other. Every cut is now moved to the nearest moment when nobody is speaking, with a little air either side.

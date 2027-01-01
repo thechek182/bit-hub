@@ -70,14 +70,16 @@
     if (!S.progHook) { S.progHook = true; window.hub.assembler.onProgress((m) => { if (S.onProg) S.onProg(m); }); }
     make.addEventListener('click', async () => {
       if (S.making) return; const x = await sendIt(); if (!x) return;
-      S.making = true; make.disabled = true; prog.hidden = false; pstage.hidden = false; stopB.hidden = false; pfill.style.width = '0'; pstage.textContent = 'Starting...'; note('Making the video: ' + x.clips + ' clips, ' + clock(x.seconds) + '.' + tail(x));
+      S.making = true; make.disabled = true; make.textContent = 'Making the video...'; madeBox.hidden = true; prog.hidden = false; pstage.hidden = false; stopB.hidden = false; pfill.style.width = '0'; pstage.textContent = 'Starting...'; note('Making the video: ' + x.clips + ' clips, ' + clock(x.seconds) + '.' + tail(x));
       S.onProg = (m) => { if (m.event === 'progress') { pfill.style.width = (m.done * 100).toFixed(1) + '%'; pstage.textContent = 'Clip ' + m.part + ' of ' + m.parts + (m.secondsLeft != null ? ', about ' + clock(m.secondsLeft) + ' left' : ''); } else if (m.event === 'start') pstage.textContent = m.encoder === 'h264_nvenc' ? 'Using the graphics card.' : 'Using the processor. This is the slow way.'; };
       const r2 = await window.hub.assembler.run(S.folder);
-      S.making = false; S.onProg = null; make.disabled = false; prog.hidden = true; pstage.hidden = true; stopB.hidden = true;
+      S.making = false; S.onProg = null; make.disabled = false; make.textContent = 'Make the video'; prog.hidden = true; pstage.hidden = true; stopB.hidden = true;
       if (!r2.ok) { note(r2.error); return; }
-      note('Made: ' + r2.name + ', ' + clock(r2.seconds) + '. It is in the project\'s renders folder.'); window.hub.assembler.showRender({ folder: S.folder, name: r2.name });
+      S.lastMade = { folder: S.folder, name: r2.name, seconds: r2.seconds, at: Date.now() }; showMade(); note('Done. ' + r2.name + ' is made.');
     });
-    row.appendChild(make); left.appendChild(row); left.appendChild(prog); left.appendChild(pstage); left.appendChild(stopB);
+    const madeBox = el('div', 'sb-madebox'); madeBox.hidden = true;
+    function showMade() { const m = S.lastMade; if (!m || m.folder !== S.folder) { madeBox.hidden = true; return; } madeBox.hidden = false; madeBox.innerHTML = ''; madeBox.appendChild(el('b', null, 'The video is made')); madeBox.appendChild(el('span', null, m.name + ', ' + clock(m.seconds) + ', finished at ' + new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.')); const sh = el('button', 'ghost', 'Show the file'); sh.addEventListener('click', () => window.hub.assembler.showRender({ folder: m.folder, name: m.name })); madeBox.appendChild(sh); }
+    row.appendChild(make); left.appendChild(row); left.appendChild(prog); left.appendChild(pstage); left.appendChild(stopB); left.appendChild(madeBox); showMade();
     const only = el('button', 'link sb-only', 'Only send it to the Cutter, to trim by hand first'); only.addEventListener('click', async () => { const x = await sendIt(); if (x) note('Sent: ' + x.clips + ' clips, ' + clock(x.seconds) + '.' + tail(x) + ' Open the Cutter to trim.'); }); left.appendChild(only);
     work.appendChild(left);
     const right = el('div', 'mm-right'); const tabs = el('div', 'sb-tabs'); right.appendChild(tabs); const list = el('div', 'ls-list sb-list'); right.appendChild(list);
@@ -157,6 +159,12 @@
       sec.clips.forEach((c) => {
         const cr = el('div', 'sb-clip'); const L = c.end - c.start; const t = el('button', 't', clock(c.start) + (L < 10 ? '  ' + L.toFixed(0) + ' s' : ' to ' + clock(c.end))); t.addEventListener('click', () => play(c.start, c.end)); cr.appendChild(t);
         const tx = el('span', 'txt'); if (c.quick != null) { const q = el('b', 'by quick', 'Quick hit'); q.title = 'Cut down to the punchline. Click to go back to the whole clip.'; q.addEventListener('click', () => { delete sec.trim[c.mark]; save(); }); tx.appendChild(q); } if (c.note) tx.appendChild(el('b', 'by warn', c.note)); if (c.by === 'board' && !c.reason) tx.appendChild(el('b', 'by', 'Board pick')); tx.appendChild(document.createTextNode(c.quick || c.text || '')); tx.title = c.text || ''; if (c.reason) { const why = el('em', 'why', c.reason); tx.appendChild(why); } cr.appendChild(tx);
+        const adj = el('span', 'sb-adj'); const nudge = (side, by) => { sec.pad = sec.pad || {}; const p = (sec.pad[c.key] || [0, 0]).slice(); p[side] = Math.round(((+p[side] || 0) + by) * 10) / 10; sec.pad[c.key] = p; save(); };
+        const nb = (label, title, side, by) => { const b = el('button', 'ghost', label); b.title = title; b.addEventListener('click', () => nudge(side, by)); return b; };
+        adj.appendChild(el('span', null, 'start')); adj.appendChild(nb('\u25C2', 'Start 2 seconds earlier: show more of what led to it', 0, 2)); adj.appendChild(nb('\u25B8', 'Start 2 seconds later', 0, -2));
+        adj.appendChild(el('span', null, 'end')); adj.appendChild(nb('\u25C2', 'End 2 seconds earlier', 1, -2)); adj.appendChild(nb('\u25B8', 'End 2 seconds later: let it play on', 1, 2));
+        if (c.pad && (c.pad[0] || c.pad[1])) { const z = el('button', 'link', 'reset'); z.title = 'Back to the clip as it was picked'; z.addEventListener('click', () => { delete sec.pad[c.key]; save(); }); adj.appendChild(z); }
+        cr.appendChild(adj);
         const rm = el('button', 'link', 'Take out'); rm.title = 'Take this clip out of the video. It stays listed under "Not in the video".';
         rm.addEventListener('click', () => { if (c.mark) { sec.removed = (sec.removed || []).concat([c.mark]); sec.must = (sec.must || []).filter((x) => x !== c.mark); } else sec.extra = (sec.extra || []).filter((x) => !(x.start === c.start && x.end === c.end)); save(); }); cr.appendChild(rm); bodyEl.appendChild(cr);
       });
@@ -282,6 +290,6 @@
     draw(); work.appendChild(right); b.appendChild(work);
   }
   $('sbProject').addEventListener('change', (e) => { S.folder = e.target.value || null; api.remember(S.folder); open(); });
-  window.addEventListener('focus', () => { if (S.folder && document.querySelector('.sb-list') && !document.activeElement.matches('input, textarea, select')) open(); });
+  window.addEventListener('focus', () => { if (S.making) return; if (S.folder && document.querySelector('.sb-list') && !document.activeElement.matches('input, textarea, select')) open(); });
   refresh();
 })();

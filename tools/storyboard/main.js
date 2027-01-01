@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.11.0';
+const TOOL_VERSION = '0.12.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -56,7 +56,10 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const sections = (d.sections || []).map((sec) => {
       const made = sec.from == null; const mine = all.filter((m) => inSec(m, sec) && !used.has(m.id));      // a moment plays once: the first section that uses it has it
       const clips = mine.filter((m) => chosen(m, sec)).map((m) => { const tr = (sec.trim || {})[m.id]; const ok = tr && tr.end > tr.start && tr.start >= m.start - 3 && tr.end <= m.end + 3; return ({ mark: m.id, start: ok ? tr.start : m.start, end: ok ? tr.end : m.end, quick: ok ? (tr.text || '') : null, full: [m.start, m.end], why: m.why, note: m.note || null, text: m.text, reason: (sec.why || {})[m.id] || null, by: has(sec, 'must', m.id) || m.decision === 'keep' ? 'person' : 'board' }); })
-        .concat((sec.extra || []).map((c) => Object.assign({ mark: null, why: ['Added for the story'], by: 'person' }, c))).sort((a, b) => a.start - b.start);
+        .concat((sec.extra || []).map((c) => Object.assign({ mark: null, why: ['Added for the story'], by: 'person' }, c)))
+        .map((c) => { // a clip can be made longer or shorter at either end, right on the board
+          const key = c.mark || 'x:' + Math.round(c.start * 10); const pd = (sec.pad || {})[key] || [0, 0]; const s2 = Math.max(0, c.start - (+pd[0] || 0)), e2 = c.end + (+pd[1] || 0);
+          return Object.assign({}, c, { key, pad: pd, start: e2 - s2 >= 0.5 ? s2 : c.start, end: e2 - s2 >= 0.5 ? e2 : c.end }); }).sort((a, b) => a.start - b.start);
       const out = mine.filter((m) => !chosen(m, sec)).map((m) => ({ mark: m.id, start: m.start, end: m.end, text: m.text, why: has(sec, 'removed', m.id) ? 'Taken out by hand' : m.decision === 'keep' ? 'Kept in Marker, left out to fit the length' : 'Found by Marker, not picked' }));
       clips.forEach((c) => { if (c.mark) used.add(c.mark); });
       const len = clips.reduce((x, c) => x + (c.end - c.start), 0); const flags = [];
@@ -190,7 +193,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const d = readJson(board(folder)); if (!d) return { ok: false, error: 'There is no story board yet.' };
     d.sections = (sections || []).map((x) => { const from = num(x.from), to = num(x.to); const rec = from != null && to != null && to > from;
-      return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, asset: x.asset ? String(x.asset) : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, trim: x.trim && typeof x.trim === 'object' ? x.trim : undefined,
+      return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, asset: x.asset ? String(x.asset) : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, trim: x.trim && typeof x.trim === 'object' ? x.trim : undefined, pad: x.pad && typeof x.pad === 'object' ? x.pad : undefined,
         transition: x.transition && String(x.transition.text || '').trim() ? { kind: String(x.transition.kind || 'Hard cut').slice(0, 30), text: String(x.transition.text).trim().slice(0, 400), by: x.transition.by || s.user } : undefined,
         transitionOptions: Array.isArray(x.transitionOptions) ? x.transitionOptions.filter((o) => o && String(o.text || '').trim()).map((o) => ({ kind: String(o.kind || 'Hard cut').slice(0, 30), text: String(o.text).trim().slice(0, 400), by: o.by || s.user })).slice(0, 8) : undefined, title: String(x.title || '').slice(0, 80), purpose: String(x.purpose || '').slice(0, 600), from: rec ? from : null, to: rec ? to : null, target: num(x.target), notes: x.notes || [], bridge: x.bridge || null, removed: ids(x.removed), must: ids(x.must), added: ids(x.added), fitOut: ids(x.fitOut), extra: x.extra || [] }; });
     if (goal !== undefined) d.goal = num(goal);
