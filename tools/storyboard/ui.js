@@ -62,8 +62,23 @@
 
     const facts = el('div', 'mm-legend'); left.appendChild(facts);
     const row = el('div', 'wt-btns'); const again = el('button', 'ghost', 'Make a new draft'); again.addEventListener('click', () => { if (confirm('Replace this board with a fresh draft made by simple rules? The current one is kept as a backup file. Your episode notes stay.')) draft(); }); row.appendChild(again);
-    const send = el('button', null, 'Send to the Cutter'); send.title = 'The clips on the board become the kept parts, in this order. Cutter is where you trim them. Assembler makes the video.';
-    send.addEventListener('click', async () => { let x = await api.send(S.folder); if (x.ask) { if (!confirm(x.ask)) return; x = await api.send(S.folder, true); } note(x.ok ? 'Sent: ' + x.clips + ' clips, ' + clock(x.seconds) + '. Open the Cutter to trim, or Assembler to make the video.' + (x.files ? ' ' + x.files + (x.files === 1 ? ' file goes' : ' files go') + ' in with them.' : '') + (x.toMake ? ' ' + x.toMake + (x.toMake === 1 ? ' scene to make has' : ' scenes to make have') + ' no file yet, so ' + (x.toMake === 1 ? 'it is' : 'they are') + ' left out for now.' : '') : x.error); }); row.appendChild(send); left.appendChild(row);
+    const sendIt = async () => { let x = await api.send(S.folder); if (x.ask) { if (!confirm(x.ask)) return null; x = await api.send(S.folder, true); } if (!x.ok) { note(x.error); return null; } return x; };
+    const tail = (x) => (x.files ? ' ' + x.files + (x.files === 1 ? ' file goes' : ' files go') + ' in with them.' : '') + (x.toMake ? ' ' + x.toMake + (x.toMake === 1 ? ' scene to make has' : ' scenes to make have') + ' no file yet, so ' + (x.toMake === 1 ? 'it is' : 'they are') + ' left out for now.' : '');
+    // One button for the whole way: the board goes to the Cutter's list and Assembler makes the video from it, here, without opening either.
+    const make = el('button', null, 'Make the video'); make.title = 'Sends the board and has Assembler make the video, in one go. The file lands in the project\'s renders folder.';
+    const prog = el('div', 'mm-progress'); prog.hidden = true; const pfill = el('div'); prog.appendChild(pfill); const pstage = el('div', 'mm-legend'); pstage.hidden = true; const stopB = el('button', 'link', 'Stop'); stopB.hidden = true; stopB.addEventListener('click', () => window.hub.assembler.cancel());
+    if (!S.progHook) { S.progHook = true; window.hub.assembler.onProgress((m) => { if (S.onProg) S.onProg(m); }); }
+    make.addEventListener('click', async () => {
+      if (S.making) return; const x = await sendIt(); if (!x) return;
+      S.making = true; make.disabled = true; prog.hidden = false; pstage.hidden = false; stopB.hidden = false; pfill.style.width = '0'; pstage.textContent = 'Starting...'; note('Making the video: ' + x.clips + ' clips, ' + clock(x.seconds) + '.' + tail(x));
+      S.onProg = (m) => { if (m.event === 'progress') { pfill.style.width = (m.done * 100).toFixed(1) + '%'; pstage.textContent = 'Clip ' + m.part + ' of ' + m.parts + (m.secondsLeft != null ? ', about ' + clock(m.secondsLeft) + ' left' : ''); } else if (m.event === 'start') pstage.textContent = m.encoder === 'h264_nvenc' ? 'Using the graphics card.' : 'Using the processor. This is the slow way.'; };
+      const r2 = await window.hub.assembler.run(S.folder);
+      S.making = false; S.onProg = null; make.disabled = false; prog.hidden = true; pstage.hidden = true; stopB.hidden = true;
+      if (!r2.ok) { note(r2.error); return; }
+      note('Made: ' + r2.name + ', ' + clock(r2.seconds) + '. It is in the project\'s renders folder.'); window.hub.assembler.showRender({ folder: S.folder, name: r2.name });
+    });
+    row.appendChild(make); left.appendChild(row); left.appendChild(prog); left.appendChild(pstage); left.appendChild(stopB);
+    const only = el('button', 'link sb-only', 'Only send it to the Cutter, to trim by hand first'); only.addEventListener('click', async () => { const x = await sendIt(); if (x) note('Sent: ' + x.clips + ' clips, ' + clock(x.seconds) + '.' + tail(x) + ' Open the Cutter to trim.'); }); left.appendChild(only);
     work.appendChild(left);
     const right = el('div', 'mm-right'); const tabs = el('div', 'sb-tabs'); right.appendChild(tabs); const list = el('div', 'ls-list sb-list'); right.appendChild(list);
 

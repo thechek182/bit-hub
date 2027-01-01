@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.10.1';
+const TOOL_VERSION = '0.11.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -208,13 +208,30 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     if (!live(folder).length) return { ok: false, error: 'Marker has not found any moments yet. Open Marker once, then come back.' };
     const r = fit(folder, d); suggest(folder, d); writeJson(board(folder), d); return Object.assign({ ok: true }, r);
   });
+  // No cut may land inside a word. Both of you are on the same sound, so a cut that is clean for one voice can chop the other.
+  // Each edge is moved outward to the nearest moment when nobody is speaking, then given a little air.
+  function snapper(folder) {
+    const t = readJson(L(folder, 'transcript.json')); const words = [];
+    ((t && t.segments) || []).forEach((s) => { if ((s.kind || 'speech') !== 'speech') return; (s.words || []).forEach((w) => { if (w.end > w.start) words.push([w.start, w.end]); }); });
+    words.sort((a, b) => a[0] - b[0]);
+    const inside = (x) => words.find((w) => w[0] - 0.02 < x && x < w[1] + 0.02);
+    return (start, end) => {
+      if (!words.length) return [start, end];
+      let s = start, e = end, w;
+      for (let k = 0; k < 12 && (w = inside(s)) && start - (w[0] - 0.03) <= 1.5; k++) s = w[0] - 0.03;
+      for (let k = 0; k < 12 && (w = inside(e)) && (w[1] + 0.03) - end <= 1.5; k++) e = w[1] + 0.03;
+      const before = words.filter((x) => x[1] <= s).pop(), after = words.find((x) => x[0] >= e);
+      s = Math.max(before ? before[1] + 0.02 : 0, s - 0.12, 0); e = Math.min(after ? after[0] - 0.02 : e + 0.2, e + 0.2);
+      return [s, e];
+    };
+  }
   // Hand the board to the Cutter and Assembler: the clips become the kept parts, in board order.
   ipcMain.handle('storyboard:send', (e, folder, force) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const d = readJson(board(folder)); if (!d || d.formatVersion !== 2) return { ok: false, error: 'There is no story board yet.' };
     const f = fill(folder, d); const planFile = path.join(dirOf(folder), 'plan.json'); const plan = readJson(planFile) || { formatVersion: 1, instructions: [] };
-    const now = new Date().toISOString(); let n = 0; const made = [];
-    f.sections.forEach((sec) => sec.clips.forEach((c) => { n++; made.push({ id: 'section-' + String(n).padStart(3, '0'), type: 'section', start: +(+c.start).toFixed(2), end: +(+c.end).toFixed(2), order: n, part: sec.title, added_by: 'story board', decided_by: s.user, at: now, reason: 'From the story board: ' + sec.title }); }));
+    const now = new Date().toISOString(); let n = 0; const made = []; const snap = snapper(folder);
+    f.sections.forEach((sec) => sec.clips.forEach((c) => { n++; const [cs, ce] = snap(+c.start, +c.end); made.push({ id: 'section-' + String(n).padStart(3, '0'), type: 'section', start: +cs.toFixed(2), end: +ce.toFixed(2), order: n, part: sec.title, added_by: 'story board', decided_by: s.user, at: now, reason: 'From the story board: ' + sec.title }); }));
     if (!n) return { ok: false, error: 'Nothing is picked yet. Press "Fit to the goal", or put some moments in.' };
     const touched = (plan.instructions || []).filter((i) => i.type === 'section' && (i.changed_in === 'cutter' || i.added_by === 'cutter')).length;
     if (touched && !force) return { ok: false, ask: touched + (touched === 1 ? ' part was' : ' parts were') + ' changed in the Cutter. Sending the board again replaces them with the board\'s clips, and that trimming is lost. Send anyway?' };

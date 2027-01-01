@@ -71,10 +71,11 @@
     const right = el('div', 'mm-right tx-form'); const field = (label, node, hint) => { right.appendChild(el('label', 'tx-lab', label)); right.appendChild(node); if (hint) right.appendChild(el('div', 'hint', hint)); };
     const forSel = el('select'); const none = el('option', null, 'No scene. Just save it in the project.'); none.value = ''; forSel.appendChild(none);
     d.wants.forEach((s) => { const o = el('option', null, s.n + '. ' + s.title + (s.hasFile ? '  (has a file: this replaces it)' : '')); o.value = s.id; forSel.appendChild(o); });
-    if (d.wants.some((s) => s.id === S.section)) forSel.value = S.section; else S.section = '';
+    (d.sections || []).forEach((s) => { const o = el('option', null, 'A new scene, right after ' + s.n + '. ' + s.title); o.value = 'after:' + s.id; forSel.appendChild(o); });
+    if ([...forSel.options].some((o) => o.value === S.section)) forSel.value = S.section; else S.section = '';
     const words = el('textarea'); words.rows = 3; words.value = S.words; words.placeholder = 'The words on the card. Press Enter to start a new line.'; words.addEventListener('input', () => { S.words = words.value; S.t0 = performance.now(); });
     forSel.addEventListener('change', () => { S.section = forSel.value; const s = d.wants.find((x) => x.id === S.section); if (s && !words.value.trim()) { const q = /["\u201c]([^"\u201d]{2,80})["\u201d]/.exec(s.purpose); if (q) { words.value = q[1]; S.words = q[1]; S.t0 = performance.now(); } } });
-    field('What is it for?', forSel, d.wants.length ? 'Pick a scene to make from this project\'s Story Board and the card goes straight into it.' : 'This project\'s Story Board has no scene waiting for a card. The card is saved in the project and can be chosen on the board later.');
+    field('Where does it go?', forSel, (d.sections || []).length ? 'Pick a place in this project\'s outline and the card is put there for you. It plays between two sections. Story Board\'s "Make the video" then includes it.' : 'This project has no Story Board yet, so the card is just saved in the project.');
     field('The words', words);
     const chips = (obj, key, label) => { const c = el('div', 'sb-chips tx-chips'); Object.keys(obj).forEach((k) => { const b = el('button', 'chip' + (S[key] === k ? ' on' : ''), label(obj[k])); b.title = obj[k].about || ''; b.addEventListener('click', () => { S[key] = k; [...c.children].forEach((x) => x.classList.remove('on')); b.classList.add('on'); S.t0 = performance.now(); }); c.appendChild(b); }); return c; };
     field('Style', chips(STYLES, 'style', (x) => x.name)); field('How it comes in', chips(ENTER, 'enter', (x) => x));
@@ -87,10 +88,10 @@
       S.busy = true; cancelAnimationFrame(S.raf); go.disabled = true; bar.hidden = false; note('Making the card. Leave this window open.');
       const n = Math.round(S.secs * FPS); let failed = null;
       for (let k = 0; k < n && !failed; k++) { drawCard(ctx, k / FPS, S); const blob = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.95)); const r = await api.frame({ jpeg: await blob.arrayBuffer() }); if (!r.ok) failed = 'The card could not be saved.'; fill.style.width = (100 * (k + 1) / n * 0.9).toFixed(1) + '%'; }
-      const r = failed ? { ok: false, error: failed } : await api.finish({ fps: FPS, words: S.words, sectionId: S.section || null });
+      const r = failed ? { ok: false, error: failed } : await api.finish({ fps: FPS, words: S.words, sectionId: S.section && !S.section.startsWith('after:') ? S.section : null, afterId: S.section.startsWith('after:') ? S.section.slice(6) : null });
       S.busy = false; go.disabled = false; bar.hidden = true; fill.style.width = '0'; S.t0 = performance.now(); loop();
       if (!r.ok) { note(r.error); return; }
-      listCards(r.cards); note('Made: ' + r.name + ', ' + r.seconds + ' seconds.' + (r.placed ? ' It is now the file for "' + r.placed + '" on the Story Board. Send the board again and Assembler puts it in.' : ' It is in the project\'s assets folder. Choose it on a scene to make in Story Board.'));
+      listCards(r.cards); note('Made: ' + r.name + ', ' + r.seconds + ' seconds.' + (r.placed ? ' It is on the Story Board as "' + r.placed + '". Press "Make the video" there and it is in.' : ' It is in the project\'s assets folder, not in the video. Pick a place for it above and make it again to put it in.'));
     });
     right.appendChild(go); right.appendChild(bar); work.appendChild(right); b.appendChild(work);
   }

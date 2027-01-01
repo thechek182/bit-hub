@@ -6,7 +6,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.1.0';
+const TOOL_VERSION = '0.2.0';
 
 exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings, readJson }) {
   const engineHome = () => path.join(app.getPath('userData'), 'engines', 'mumble');     // borrows the private Python that Mumble sets up
@@ -30,7 +30,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
   ipcMain.handle('text:load', (e, folder) => {
     const d = readJson(boardFile(folder)); const secs = (d && d.formatVersion === 2 && d.sections) || [];
     const wants = secs.map((s, n) => ({ id: s.id, n: n + 1, title: s.title, purpose: s.purpose || '', made: s.from == null, standard: s.standard || null, hasFile: !!s.asset })).filter((s) => s.made && !s.standard);
-    return { ok: true, wants, cards: cardsOf(folder), engineReady: engineReady() };
+    return { ok: true, wants, sections: secs.map((s, n) => ({ id: s.id, n: n + 1, title: s.title })), cards: cardsOf(folder), engineReady: engineReady() };
   });
   ipcMain.handle('text:show', (e, { folder, name }) => { shell.showItemInFolder(path.join(dirOf(folder), 'assets', path.basename(String(name)))); return { ok: true }; });
 
@@ -44,7 +44,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     return { ok: true };
   });
   ipcMain.handle('text:frame', (e, { jpeg }) => { if (!job) return { ok: false }; fs.writeFileSync(path.join(job.dir, 'f' + String(job.n++).padStart(5, '0') + '.jpg'), Buffer.from(jpeg)); return { ok: true }; });
-  ipcMain.handle('text:finish', async (e, { fps, words, sectionId }) => {
+  ipcMain.handle('text:finish', async (e, { fps, words, sectionId, afterId }) => {
     if (!job) return { ok: false, error: 'Nothing was being made.' };
     const mine = job; job = null; const folder = mine.folder;
     const slug = String(words || 'card').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'card';
@@ -64,6 +64,7 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
     if (!r.ok) { try { fs.unlinkSync(out + '.part.mp4'); } catch (err) { /* nothing left */ } return r; }
     let placed = null;
     if (sectionId) { const d = readJson(boardFile(folder)); const sec = d && (d.sections || []).find((x) => x.id === sectionId); if (sec && sec.from == null) { sec.asset = 'assets/' + name; d.editedBy = readSettings().user; d.editedAt = new Date().toISOString(); writeJson(boardFile(folder), d); placed = sec.title; } }
+    if (afterId) { const d = readJson(boardFile(folder)); const at = d ? (d.sections || []).findIndex((x) => x.id === afterId) : -1; if (at >= 0) { const title = 'Card: ' + String(words || '').replace(/\s+/g, ' ').trim().slice(0, 40); d.sections.splice(at + 1, 0, { id: 'card' + Date.now(), title, purpose: 'A card made in Text Tool: "' + String(words || '').trim() + '"', from: null, to: null, target: null, notes: [], removed: [], extra: [], asset: 'assets/' + name }); d.editedBy = readSettings().user; d.editedAt = new Date().toISOString(); writeJson(boardFile(folder), d); placed = title; } }
     return { ok: true, name, seconds: r.seconds, placed, cards: cardsOf(folder) };
   });
 };

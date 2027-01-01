@@ -110,3 +110,5 @@ textarea.sb-purpose:hover, textarea.sb-purpose:focus { border-color: var(--line)
 /* a scene to make and its file */
 .sb-file { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; padding: 8px 10px; border: 1px dashed #6fd3ff66; border-radius: 6px; font-size: 13px; color: var(--mute); } .sb-file.has { border-style: solid; border-color: var(--phos); color: #e8efe9; } .sb-file span { flex: 1; } .sb-file button.ghost { padding: 4px 12px; font-size: 11px; }
 .sb-rowhead .len.ok { color: var(--phos); }
+
+.sb-only { display: block; margin-top: 8px; font-size: 12px; text-align: left; }

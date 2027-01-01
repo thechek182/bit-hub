@@ -13,7 +13,8 @@ import sys
 import time
 from fractions import Fraction
 
-ENGINE_VERSION = "0.3.0"
+ENGINE_VERSION = "0.4.0"
+FADE = int(0.03 * 48000)   # 30 thousandths of a second: too short to hear as a fade, long enough to stop a click
 AUDIO_RATE = 48000
 
 
@@ -215,6 +216,10 @@ def render(a, use_gpu):
                         x = x[:, head:]
                         room = want_samples - part_samples
                         x = x[:, :max(0, room)]
+                        if x.shape[1]:
+                            idx = part_samples + np.arange(x.shape[1])
+                            gain = np.clip(idx / FADE, 0.0, 1.0) * np.clip((want_samples - idx) / FADE, 0.0, 1.0)
+                            x = (x * gain).astype(np.float32)
                         if x.shape[1]:
                             w = av.AudioFrame.from_ndarray(np.ascontiguousarray(x), format="fltp", layout="stereo")
                             w.sample_rate = AUDIO_RATE

@@ -1,5 +1,13 @@
 # BiT Hub changelog
 
+## 0.31.0 - 2027-01-01
+From watching the first full episode.
+- No more cuts in the middle of a word. Both voices are on the same sound, so a cut that was clean for one of you could chop the other. Every cut is now moved to the nearest moment when nobody is speaking, with a little air either side.
+- Assembler 0.3.1: a very short fade at each end of every clip, so a join never clicks.
+- Story Board 0.11.0: one button, "Make the video". It sends the board and has Assembler make the video right there, with progress, without opening the Cutter or Assembler. Sending to the Cutter to trim by hand first is still there as a link.
+- Text Tool 0.2.0: "Where does it go?" lets you put a card straight into the outline, as a new scene after any section. No more card with nowhere to go.
+- AI Handbook version 15: every section needs a way in, a short line that says where we are, before its first joke.
+
 ## 0.30.0 - 2026-12-31
 - New tool, the first in the Create section: Text Tool 0.1.0. It makes a card: words on screen as a short video. Type the words, pick a style (Phosphor, Stamp or Plain), pick how it comes in (just there, slams in, types on) and how long it stays. What you see is exactly what gets made.
 - Pick a scene to make from the project's Story Board and the card goes straight into it. Send the board again and Assembler puts it in the video. If the scene's notes have the words in quotes, they are filled in for you.
