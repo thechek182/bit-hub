@@ -61,3 +61,8 @@ Alongside: Listener finds laughs from the sound, not the transcript.
 ## Create section (started 31 Dec 2026, 0.30.0)
 - Text Tool 0.1.0 is built: cards as short video files, three styles. Not yet: text over the footage (that is Overlay Maker), saving a new style of your own, a sound with the card.
 - The brand intro and outro still do not exist. They need a tool that animates the logo (Asset Maker), and a decision from Trevor and Brandon on what they look and sound like.
+
+## Several recordings in one project (pinned 2027-01-01)
+- One recording per project will not do. A Couple of Customers shoots have several takes, B-roll and images. BiT Stuff is usually one take, so it can wait until the Ultimate Drummer test is right.
+- Test footage for it: `BiTHUB\A Couple of Customers\Gin Tasting Footage`. Trevor wants to see how the different video styles line up.
+- What it needs: every layer and every plan instruction names which recording it is from; Sense runs per recording; Story Board picks across all of them; Assembler already takes files of any size and frame rate as inserts. Build before the Library.
