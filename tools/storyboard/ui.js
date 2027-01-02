@@ -47,7 +47,7 @@
     const work = el('div', 'mm-work'); const left = el('div', 'mm-left');
     if (r.mediaUrl) { const v = el(r.isVideo ? 'video' : 'audio'); v.src = r.mediaUrl; v.controls = true; v.preload = 'metadata'; left.appendChild(v); S.player = v; } else S.player = null;
     const stats = el('div', 'mm-stats'); left.appendChild(stats);
-    const save = async (then) => { const x = await api.save({ folder: S.folder, sections: D.sections, goal: D.goal, notes: D.notes, ideas: D.ideas, direction: D.direction, made: D.made }); if (!x.ok) { note(x.error); return; } if (then) await then(); const fresh = await api.load(S.folder); Object.assign(D, fresh.board); r.found = fresh.found; draw(); };
+    const save = async (then) => { const x = await api.save({ folder: S.folder, sections: D.sections, goal: D.goal, notes: D.notes, ideas: D.ideas, direction: D.direction, made: D.made, reviewOk: D.reviewOk }); if (!x.ok) { note(x.error); return; } if (then) await then(); const fresh = await api.load(S.folder); Object.assign(D, fresh.board); r.found = fresh.found; r.review = fresh.review; draw(); };
 
     // The length to aim for, and the button that does the picking.
     const goalRow = el('div', 'sb-goal'); goalRow.appendChild(el('span', null, 'Aim for'));
@@ -82,7 +82,7 @@
     row.appendChild(make); left.appendChild(row); left.appendChild(prog); left.appendChild(pstage); left.appendChild(stopB); left.appendChild(madeBox); showMade();
     const only = el('button', 'link sb-only', 'Only send it to the Cutter, to trim by hand first'); only.addEventListener('click', async () => { const x = await sendIt(); if (x) note('Sent: ' + x.clips + ' clips, ' + clock(x.seconds) + '.' + tail(x) + ' Open the Cutter to trim.'); }); left.appendChild(only);
     work.appendChild(left);
-    const right = el('div', 'mm-right'); const tabs = el('div', 'sb-tabs'); right.appendChild(tabs); const list = el('div', 'ls-list sb-list'); right.appendChild(list);
+    const right = el('div', 'mm-right'); const nextBox = el('div', 'sb-next'); right.appendChild(nextBox); const tabs = el('div', 'sb-tabs'); right.appendChild(tabs); const list = el('div', 'ls-list sb-list'); right.appendChild(list);
 
     // One small form used everywhere: pick what it is, type it, add it.
     function adder(secId, label) {
@@ -108,7 +108,7 @@
     }
     const noteText = (t) => (typeof t === 'string' ? t : t.text + (t.by ? '  (' + cap(t.by) + ')' : ''));
 
-    const TABS = [['goals', 'Episode goals'], ['outline', 'Outline'], ['ideas', 'Ideas'], ['make', 'To make'], ['notes', 'Notes']];
+    const TABS = [['goals', 'Episode goals'], ['outline', 'Outline'], ['ideas', 'Ideas'], ['make', 'To make'], ['review', 'Review'], ['notes', 'Notes']];
     const TKIND = ['Hard cut', 'From the game', 'Sound', 'Voiceover line', 'Title card', 'Scene to make'];
     const NOMAKE = ['Hard cut', 'From the game'];      // nothing to make for these: they are already in the footage
     const USES = ['Overlay', 'Sound', 'Video', 'Voiceover', 'Text on screen', 'Cut'];
@@ -260,6 +260,39 @@
       into.appendChild(c);
     }
 
+    // Every join of the episode, checked. Play any of them straight from the recording, and fix the flagged ones with one click.
+    function reviewTab(into) {
+      const rv = r.review || { joins: [], flagged: 0, clips: 0 }; const c = el('div', 'sb-pane');
+      c.appendChild(el('h3', null, rv.flagged ? rv.flagged + ' of ' + rv.clips + ' clips need a look' : (rv.clips ? 'All ' + rv.clips + ' clips pass the checks' : 'Nothing is picked yet')));
+      c.appendChild(el('div', 'hint', 'The checks: does a clip start or stop partway through a line, does it start on a reaction with nothing before it, does the video jump a long way with nothing to say where we are. "Play the join" plays the end of the clip before and the start of this one, so you hear the cut without making the video. Claude adds what it sees in the stills.'));
+      const shots = el('button', 'ghost', 'Take stills of every join, for Claude'); shots.title = 'Has the Watcher take a still at the start and end of every clip. Claude reads them to see what is on screen at each cut.';
+      shots.addEventListener('click', async () => { const x = await api.stills(S.folder); if (!x.ok) { note(x.error); return; } shots.disabled = true; note('Taking ' + x.count + ' stills. This takes a minute or two.'); const w2 = await window.hub.watcher.look(S.folder); shots.disabled = false; note(w2 && w2.ok ? 'Stills taken. Now tell your Claude chat: "review the cut for ' + p.name + '". What it finds shows up here.' : ((w2 && w2.error) || 'The Watcher could not take the stills.')); }); c.appendChild(shots);
+      const show = S.reviewAll ? rv.joins : rv.joins.filter((j) => j.flags.length);
+      show.forEach((j) => { const row = el('div', 'sb-join2' + (j.flags.length ? ' bad' : ''));
+        const top = el('div', 'top'); top.appendChild(el('span', 'num', String(j.n))); top.appendChild(el('span', 'ttl', j.title + '  ' + clock(j.start) + ' to ' + clock(j.end)));
+        const pj = el('button', 'playchip', '\u25B6 Play the join'); pj.addEventListener('click', () => playAll((j.from ? [{ start: Math.max(0, j.from.end - 3.5), end: j.from.end }] : []).concat([{ start: j.start, end: Math.min(j.end, j.start + 5) }]))); top.appendChild(pj);
+        const pc = el('button', 'playchip all', '\u25B6 Whole clip'); pc.addEventListener('click', () => play(j.start, j.end)); top.appendChild(pc); row.appendChild(top);
+        row.appendChild(el('div', 'words', (j.from ? '"' + j.from.tail.slice(0, 70) + '"  \u2192  ' : '') + '"' + j.head.slice(0, 70) + '"'));
+        j.flags.forEach((fl) => { const fr = el('div', 'flag'); fr.appendChild(el('span', 'txt', (fl.by ? cap(fl.by) + ': ' : '') + fl.text));
+          if (fl.fix) { const fx = el('button', 'ghost', fl.fix.label); fx.addEventListener('click', () => { const sec = D.sections.find((s) => s.id === fl.fix.sec); if (!sec) return; sec.pad = sec.pad || {}; const pd = (sec.pad[fl.fix.key] || [0, 0]).slice(); pd[fl.fix.side] = Math.round(((+pd[fl.fix.side] || 0) + fl.fix.by) * 10) / 10; sec.pad[fl.fix.key] = pd; save(); }); fr.appendChild(fx); }
+          const okB = el('button', 'link', 'Fine as it is'); okB.addEventListener('click', () => { D.reviewOk = (D.reviewOk || []).concat([fl.id]); save(); }); fr.appendChild(okB); row.appendChild(fr); });
+        c.appendChild(row); });
+      const tg = el('button', 'link', S.reviewAll ? 'Show only the ones that need a look' : 'Show all ' + rv.clips + ' joins'); tg.addEventListener('click', () => { S.reviewAll = !S.reviewAll; draw(); }); c.appendChild(tg);
+      into.appendChild(c);
+    }
+    // One line that says what to do now.
+    function nextLine() {
+      const dir = D.direction || {}; const has = dir.kind || (dir.entries || []).some((x) => x.by !== 'claude'); const clips = D.sections.reduce((n, s) => n + s.clips.length, 0); const rv = r.review || {};
+      const dch = Date.parse(dir.changedAt || '') || 0, shaped = Date.parse(D.shapedAt || '') || 0; const go = (tab) => () => { S.tab = tab; draw(); };
+      if (!has) return ['Say what this episode is.', 'Open Episode goals', go('goals')];
+      if (!clips) return [D.goal ? 'Nothing is picked yet.' : 'Set the length you want, next to "Aim for".', D.goal ? 'Fit to the goal' : null, D.goal ? () => fitB.click() : null];
+      if (dch > shaped) return ['The direction changed since the board was shaped. Have Claude rework it.', 'See how', go('outline')];
+      if (rv.flagged) return [rv.flagged + (rv.flagged === 1 ? ' clip needs' : ' clips need') + ' a look before you make the video.', 'Open Review', go('review')];
+      const m = S.lastMade && S.lastMade.folder === S.folder ? S.lastMade : null; const edited = Date.parse(D.editedAt || '') || 0;
+      if (!m || edited > m.at) return ['The board is ready.', 'Make the video', () => make.click()];
+      return ['The video is made. Watch it, then fix what is wrong here: the arrows on a clip make it longer or shorter, and Review plays any join.', null, null];
+    }
+
     function draw() {
       if (document.activeElement !== goal) goal.value = D.goal ? clock(D.goal) : '';
       const total = D.sections.reduce((n, s) => n + s.seconds, 0); const open = (D.ideas || []).filter((i) => i.status === 'open').length;
@@ -272,8 +305,9 @@
       more.appendChild(el('div', null, r.found ? 'Marker found ' + r.found + ' moments. ' + r.pool + ' are kept by a person.' : 'Marker has not found any moments yet. Open Marker once so there is something to pick from.'));
       more.appendChild(el('div', null, 'To have the board reworked, tell your Claude chat what you want: "open with the Vincent fight", "group the Stone Cold moments", "where could a meme go?".')); facts.appendChild(more);
       const noteCount = (D.notes || []).length + D.sections.reduce((n, s) => n + (s.notes || []).length + s.flags.length, 0);
+      { const [txt, label, fn] = nextLine(); nextBox.innerHTML = ''; nextBox.appendChild(el('b', null, 'Next')); nextBox.appendChild(el('span', null, txt)); if (label && fn) { const nb = el('button', null, label); nb.addEventListener('click', fn); nextBox.appendChild(nb); } }
       tabs.innerHTML = ''; TABS.forEach(([id, name]) => { const mk = D.made || []; const toMake = D.sections.filter((s) => s.made && !s.file && !mk.includes('sec:' + s.id)).length + D.sections.filter((s) => s.transition && !NOMAKE.includes(s.transition.kind) && !mk.includes('tr:' + s.id)).length + (D.ideas || []).filter((i) => i.status === 'yes' && NEEDS.includes(i.kind) && !mk.includes('idea:' + i.id)).length;
-        const count = id === 'ideas' ? open : id === 'notes' ? noteCount : id === 'outline' ? D.sections.length : id === 'make' ? toMake : 0; const bt = el('button', 'sb-tab' + (S.tab === id ? ' on' : ''), name + (count ? '  ' + count : '')); bt.addEventListener('click', () => { S.tab = id; draw(); list.scrollTop = 0; }); tabs.appendChild(bt); });
+        const count = id === 'ideas' ? open : id === 'notes' ? noteCount : id === 'outline' ? D.sections.length : id === 'make' ? toMake : id === 'review' ? ((r.review || {}).flagged || 0) : 0; const bt = el('button', 'sb-tab' + (S.tab === id ? ' on' : ''), name + (count ? '  ' + count : '')); bt.addEventListener('click', () => { S.tab = id; draw(); list.scrollTop = 0; }); tabs.appendChild(bt); });
       list.innerHTML = '';
       const dch = Date.parse((D.direction || {}).changedAt || '') || 0, shaped = Date.parse(D.shapedAt || '') || 0;
       if (dch && dch > shaped) { const bn = el('div', 'sb-banner'); bn.appendChild(el('span', null, shaped ? 'The direction changed after this board was shaped. Keep adding if you have more, then have the board reworked to match.' : 'The direction is in. The outline here was made by simple rules and does not follow it yet. Have the board reworked to match.'));
@@ -282,6 +316,7 @@
       else if (S.tab === 'ideas') ideasTab(list);
       else if (S.tab === 'notes') notesTab(list);
       else if (S.tab === 'make') makeTab(list);
+      else if (S.tab === 'review') reviewTab(list);
       else { const tools = el('div', 'sb-tools'); const all = D.sections.every((s) => S.openSec.has(s.id)); const tog = el('button', 'link', all ? 'Close all' : 'Open all'); tog.addEventListener('click', () => { if (all) S.openSec.clear(); else D.sections.forEach((s) => S.openSec.add(s.id)); draw(); }); tools.appendChild(tog);
         const sc = el('select', 'sb-scene'); [['', '+ Add a scene to make']].concat(SCENES.map((x) => [x, x])).forEach(([v, t]) => { const o = el('option', null, t); o.value = v; sc.appendChild(o); }); sc.title = 'Something that is not in the recording: you two as talking heads, a scene acted out, an outside clip, a meme, a card.'; sc.addEventListener('change', () => { if (!sc.value) return; const id = newSection(D.sections.length, sc.value); S.openSec.add(id); S.setOpen = id; save(); note('Added at the end. Move it with the arrows, and say what happens in it.'); }); tools.appendChild(sc);
         const addB = el('button', 'link', '+ Add a section'); addB.title = 'Adds a section at the end. Move it with the arrows.'; addB.addEventListener('click', () => { const id = newSection(D.sections.length); S.openSec.add(id); S.setOpen = id; save(); }); tools.appendChild(addB); list.appendChild(tools);

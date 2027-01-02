@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('hub', {
     save: (o) => ipcRenderer.invoke('storyboard:save', o),
     fit: (folder) => ipcRenderer.invoke('storyboard:fit', folder),
     attach: (o) => ipcRenderer.invoke('storyboard:attach', o),
+    stills: (folder) => ipcRenderer.invoke('storyboard:stills', folder),
     detach: (o) => ipcRenderer.invoke('storyboard:detach', o),
     send: (folder, force) => ipcRenderer.invoke('storyboard:send', folder, force)
   },

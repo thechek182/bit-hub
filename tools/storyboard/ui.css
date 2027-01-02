@@ -117,3 +117,10 @@ textarea.sb-purpose:hover, textarea.sb-purpose:focus { border-color: var(--line)
 
 /* make a clip longer or shorter at either end */
 .sb-rowbody > .sb-clip { grid-template-columns: 118px 1fr auto auto; } .sb-adj { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--mute); white-space: nowrap; } .sb-adj span { margin-left: 6px; } .sb-adj button.ghost { padding: 1px 6px; font-size: 10px; line-height: 1.5; } .sb-adj button.link { margin-left: 6px; font-size: 11px; }
+
+/* 0.13.0: what to do next, and the review */
+.sb-next { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; padding: 10px 14px; border: 1px solid var(--phos); border-radius: 8px; background: #0f1a12; font-size: 14px; } .sb-next b { font: 700 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--phos); } .sb-next span { flex: 1; } .sb-next button { padding: 6px 16px; white-space: nowrap; }
+.sb-pane > button.ghost { margin: 0 0 12px; padding: 6px 14px; font-size: 11px; }
+.sb-join2 { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; background: #0d100e; } .sb-join2.bad { border-color: #8a6a1c; }
+.sb-join2 .top { display: flex; align-items: center; gap: 10px; } .sb-join2 .num { font: 700 13px var(--mono); color: var(--phos); width: 26px; } .sb-join2 .ttl { flex: 1; font-weight: 600; font-size: 13px; }
+.sb-join2 .words { margin: 6px 0 0 36px; font-size: 12px; color: var(--mute); } .sb-join2 .flag { display: flex; align-items: baseline; gap: 12px; margin: 8px 0 0 36px; font-size: 13px; color: #ffd76a; } .sb-join2 .flag .txt { flex: 1; } .sb-join2 .flag button.ghost { padding: 3px 12px; font-size: 11px; white-space: nowrap; }

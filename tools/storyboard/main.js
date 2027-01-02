@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.12.0';
+const TOOL_VERSION = '0.13.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -185,11 +185,12 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     return { ok: true, board: d ? Object.assign({}, d, { sections: f.sections, notes: d.notes || [], made: d.made || [], direction: seeDirection(d.direction), ideas: (d.ideas || []).filter((i, n, all) => { // a running gag the tool counted is noise once someone has written a real idea about the same thing
         if (!String(i.id).startsWith('auto-thread-') || i.status !== 'open') return true; const name = (/^"([^"]+)"/.exec(i.text) || [])[1]; return !(name && all.some((o) => !String(o.id).startsWith('auto-') && String(o.text).toLowerCase().includes(name.toLowerCase()))); })
         .map((i) => Object.assign({}, i, { plays: plays(i.text) })) }) : null, pool: f.pool, unused: f.unused, found: f.found, hasScenes: fs.existsSync(L(folder, 'scenes.json')), hasTranscript: !!t,
+      review: d ? review(folder, d, f) : null,
       mediaUrl: file ? pathToFileURL(path.join(dirOf(folder), 'source', file)).href : null, isVideo: file ? !['.wav', '.mp3', '.m4a', '.flac'].includes(path.extname(file).toLowerCase()) : false };
   });
   // A person changed the board. Only the outline, the notes and the ideas are stored; the clips are worked out fresh each time.
   const num = (v) => (v == null || v === '' || isNaN(+v) ? null : +v); const ids = (a) => (Array.isArray(a) ? a.map(String) : []);
-  ipcMain.handle('storyboard:save', (e, { folder, sections, goal, notes, ideas, direction, made }) => {
+  ipcMain.handle('storyboard:save', (e, { folder, sections, goal, notes, ideas, direction, made, reviewOk }) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const d = readJson(board(folder)); if (!d) return { ok: false, error: 'There is no story board yet.' };
     d.sections = (sections || []).map((x) => { const from = num(x.from), to = num(x.to); const rec = from != null && to != null && to > from;
@@ -198,6 +199,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
         transitionOptions: Array.isArray(x.transitionOptions) ? x.transitionOptions.filter((o) => o && String(o.text || '').trim()).map((o) => ({ kind: String(o.kind || 'Hard cut').slice(0, 30), text: String(o.text).trim().slice(0, 400), by: o.by || s.user })).slice(0, 8) : undefined, title: String(x.title || '').slice(0, 80), purpose: String(x.purpose || '').slice(0, 600), from: rec ? from : null, to: rec ? to : null, target: num(x.target), notes: x.notes || [], bridge: x.bridge || null, removed: ids(x.removed), must: ids(x.must), added: ids(x.added), fitOut: ids(x.fitOut), extra: x.extra || [] }; });
     if (goal !== undefined) d.goal = num(goal);
     if (Array.isArray(made)) d.made = made.map(String).slice(0, 500);
+    if (Array.isArray(reviewOk)) d.reviewOk = reviewOk.map(String).slice(0, 2000);
     if (direction) { const was = seeDirection(d.direction); const keep = d.direction && d.direction.proposal; const sig = (x) => JSON.stringify([x.kind || '', (x.entries || []).map((y) => y.text)]); const changedAt = d.direction && d.direction.changedAt; d.direction = { kind: String(direction.kind || '').slice(0, 60), entries: (direction.entries || []).map((x) => ({ by: String(x.by || s.user), text: String(x.text || '').slice(0, 2000) })).filter((x) => x.text) }; if (keep) d.direction.proposal = keep;
       d.direction.changedAt = sig(was) !== sig(d.direction) ? new Date().toISOString() : changedAt; }      // so the board knows it was shaped for an older direction
     if (notes) d.notes = notes.map((n) => ({ text: String(n.text || '').slice(0, 400), by: n.by || s.user })).filter((n) => n.text);
@@ -228,6 +230,43 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
       return [s, e];
     };
   }
+  // The review: every join in the episode, checked. This is what "watching the cut" can be done by rule:
+  // does a clip start or stop partway through a line, does the video jump a long way with nothing to say where we are,
+  // does a clip start on a reaction with nothing before it. Each finding comes with the fix.
+  function review(folder, d, f) {
+    const t = readJson(L(folder, 'transcript.json')); const lines = ((t && t.segments) || []).filter((s) => (s.kind || 'speech') === 'speech' && s.text && s.end > s.start).sort((a, b) => a.start - b.start);
+    const say = (x) => (x.speaker ? x.speaker.charAt(0).toUpperCase() + x.speaker.slice(1) + ': ' : '') + x.text; const snap = snapper(folder);
+    const seq = []; f.sections.forEach((sec) => sec.clips.forEach((c, k) => { const [s, e] = snap(+c.start, +c.end); seq.push({ sec: sec.id, title: sec.title, first: k === 0, key: c.key, start: s, end: e, why: (c.why || []).join(' | '), reason: c.reason || '', pad: c.pad || [0, 0], text: c.quick || c.text || '' }); }));
+    // You talk over each other, so one line often runs into the next. Follow the chain to where somebody actually starts, or stops.
+    const backTo = (s0) => { let s = s0; for (let k = 0; k < 6; k++) { const x = lines.find((y) => y.start < s - 0.35 && y.end > s + 0.35 - (k ? 0.5 : 0)); if (!x || s0 - x.start > 10) break; s = x.start; } return s; };
+    const onTo = (e0) => { let e = e0; for (let k = 0; k < 6; k++) { const x = lines.find((y) => y.start < e - 0.35 + (k ? 0.5 : 0) && y.end > e + 0.35); if (!x || x.end - e0 > 10) break; e = x.end; } return e; };
+    const ok = new Set(d.reviewOk || []); const joins = []; let flagged = 0;
+    const extra = ((readJson(L(folder, 'review.json')) || {}).findings || []).filter((x) => x && x.key && x.text);
+    seq.forEach((b, n) => {
+      const a = n ? seq[n - 1] : null; const flags = []; const add = (code, text, fix) => { const id = b.sec + '|' + b.key + '|' + code; if (!ok.has(id)) flags.push({ id, code, text, fix: fix || null }); };
+      const mid = lines.find((x) => x.start < b.start - 0.35 && x.end > b.start + 0.35);
+      if (mid) add('midstart', 'Starts partway through a line: "' + say(mid).slice(0, 90) + '"', { label: 'Start at the beginning of the line', sec: b.sec, key: b.key, side: 0, by: +(b.start - backTo(b.start) + 0.1).toFixed(1) });
+      const cut = lines.find((x) => x.start < b.end - 0.35 && x.end > b.end + 0.35);
+      if (cut) add('midend', 'Stops partway through a line: "' + say(cut).slice(0, 90) + '"', { label: 'Let the line finish', sec: b.sec, key: b.key, side: 1, by: +(onTo(b.end) - b.end + 0.1).toFixed(1) });
+      // A shout that comes out of silence is a reaction to something on screen. If the clip starts right on it, the cause is not shown.
+      if (/A loud moment/.test(b.why) && !/laughs|Sets up/.test(b.why) && !(b.pad[0] > 0)) { const firstLine = lines.find((x) => x.end > b.start + 0.2); const before = lines.filter((x) => x.end <= b.start + 0.2).pop(); if (firstLine && firstLine.start - b.start < 1.2 && (!before || b.start - before.end > 3)) add('nocause', 'Starts on the reaction. What caused it is probably in the seconds before, and is not shown.', { label: 'Start 6 seconds earlier', sec: b.sec, key: b.key, side: 0, by: 6 }); }
+      if (a && b.first && b.start - a.end > 300 && !/^The way in/.test(b.why)) add('jump', 'The video jumps ' + Math.round((b.start - a.end) / 60) + ' minutes of the recording here, and this section starts on a joke with no line to say where we are. Find a way-in line, or write a transition.', null);
+      if (b.end - b.start < 1.0) add('short', 'Under a second long. It may flash by.', { label: 'Give it a second more', sec: b.sec, key: b.key, side: 1, by: 1 });
+      extra.filter((x) => x.key === b.sec + '|' + b.key).forEach((x, k) => { const id = b.sec + '|' + b.key + '|c' + k + ':' + String(x.text).slice(0, 24); if (!ok.has(id)) flags.push({ id, code: 'claude', text: x.text, by: x.by || 'claude', fix: x.fix && x.fix.by ? { label: x.fix.label || 'Do it', sec: b.sec, key: b.key, side: x.fix.side ? 1 : 0, by: +x.fix.by } : null }); });
+      flagged += flags.length ? 1 : 0;
+      joins.push({ n: n + 1, sec: b.sec, key: b.key, title: b.title, first: b.first, from: a ? { title: a.title, end: a.end, tail: a.text.split('  ').filter(Boolean).pop() || '' } : null, start: b.start, end: b.end, head: b.text.split('  ').filter(Boolean)[0] || '', flags });
+    });
+    return { joins, flagged, clips: seq.length };
+  }
+  // Ask the Watcher for a still at the start and the end of every clip, so Claude can see each cut.
+  ipcMain.handle('storyboard:stills', (e, folder) => {
+    const d = readJson(board(folder)); if (!d || d.formatVersion !== 2) return { ok: false, error: 'There is no story board yet.' };
+    const rv = review(folder, d, fill(folder, d)); const at = []; rv.joins.forEach((j) => { at.push(+(j.start + 0.3).toFixed(1), +Math.max(j.start + 0.3, j.end - 0.3).toFixed(1)); });
+    if (!at.length) return { ok: false, error: 'Nothing is picked yet.' };
+    const file = L(folder, 'look-requests.json'); const old = readJson(file) || { formatVersion: 1, requests: [] };
+    old.requests = (old.requests || []).filter((x) => x.why !== 'Review: the start and end of every clip in the cut').concat([{ at: at.slice(0, 280), why: 'Review: the start and end of every clip in the cut' }]);
+    writeJson(file, old); return { ok: true, count: Math.min(at.length, 280) };
+  });
   // Hand the board to the Cutter and Assembler: the clips become the kept parts, in board order.
   ipcMain.handle('storyboard:send', (e, folder, force) => {
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
@@ -242,6 +281,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     plan.parts = f.sections.map((sec) => sec.title);
     plan.instructions = (plan.instructions || []).filter((i) => i.type !== 'section' && i.type !== 'insert').concat(made, files);
     writeJson(planFile, plan);
+    try { const rv = review(folder, d, f); writeJson(L(folder, 'review-joins.json'), { formatVersion: 1, layer: 'review-joins', addedBy: 'story board', created: now, note: 'Every clip of the episode in playing order. key is "section id|clip key". Claude reads this, looks at the stills around each start and end, and writes findings to review.json.', joins: rv.joins.map((j) => ({ n: j.n, key: j.sec + '|' + j.key, section: j.title, start: +j.start.toFixed(2), end: +j.end.toFixed(2), comesAfter: j.from ? +j.from.end.toFixed(2) : null, firstLine: j.head, flags: j.flags.map((x) => x.text) })) }); } catch (err) { /* the review list is a help, never a reason to fail */ }
     return { ok: true, clips: n, seconds: made.reduce((x, c) => x + (c.end - c.start), 0), files: files.length, toMake: f.sections.filter((x) => x.made).length - files.length };
   });
 };

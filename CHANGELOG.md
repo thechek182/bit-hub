@@ -1,5 +1,12 @@
 # BiT Hub changelog
 
+## 0.33.0 - 2027-01-01
+- Story Board 0.13.0 has a Review tab. Every join in the episode is checked before you make the video: does a clip start or stop partway through a line, does it start on a reaction that comes out of silence with nothing shown before it, does the video jump a long way with nothing to say where we are. Each finding has a one-click fix ("Start at the beginning of the line", "Let the line finish", "Start 6 seconds earlier") or "Fine as it is".
+- "Play the join" plays the end of the clip before and the start of this one, straight from the recording. You hear any cut without making the video.
+- "Take stills of every join, for Claude" has the Watcher take a still at the start and end of every clip. Tell your Claude chat to review the cut, and what it sees shows up in the same list.
+- A "Next" line at the top of the board always says the one thing to do now, with a button that takes you there.
+- AI Handbook version 17: how Claude reviews a cut.
+
 ## 0.32.0 - 2027-01-01
 - The static is found. It is not the tools: it is the game's own sound, which by the end of the recording is as loud as your voices and very noisy. Assembler 0.4.0 now makes its own mix from the separate tracks: your voices at full, the game held well under them, clip by clip.
 - Story Board 0.12.0: "Make the video" no longer breaks when you click away while it is working. The button says "Making the video...", and when it is done a green box says so and stays there, with the name, the length and a "Show the file" button.
