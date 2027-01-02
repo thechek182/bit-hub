@@ -1,5 +1,9 @@
 # BiT Hub changelog
 
+## 0.35.0 - 2027-01-02
+- Shape the video now shows one tool: Story Board. Marker, Cutter and Assembler are still there and still open on their own, folded under "Story Board runs Marker, Cutter and Assembler for you". You shape the episode and press Make the video in one window.
+- Story Board 0.14.1 finds the moments itself the first time it opens a project. Nobody has to open Marker first.
+
 ## 0.34.0 - 2027-01-01
 - Clips are now cut on the picture, not on the words. Watcher 0.3.0 measures how much the screen changes, five times a second, for the whole recording (about five minutes for 80 minutes of footage; it carries on where it stopped if interrupted). It is a step in BiT Sense, and Story Board offers it if it has not been done.
 - Story Board 0.14.0 uses it on every clip: the clip starts where the movement on screen starts (up to 8 seconds before the first word) and ends on the game's own cut if one comes just after. The words only stop a cut landing inside a sentence. Clips changed this way carry a blue "Cut on the picture" tag; click it to put that one clip back on the words. Edges you set yourself, and quick hits, are left alone.

@@ -26,7 +26,9 @@
     note(''); if (S.player) S.player.pause();
     const p = S.projects.find((x) => x.folder === S.folder);
     if (!p) return explain('No project yet', 'In the BiT Hub window, go to Projects and pick a project. Then come back.');
-    const r = await api.load(p.folder);
+    let r = await api.load(p.folder);
+    // Story Board finds the moments itself. Nobody should have to open Marker first.
+    if (r && !r.found && r.hasTranscript && window.hub.marker) { try { await window.hub.marker.find(p.folder); r = await api.load(p.folder); } catch (err) { /* carry on without */ } }
     if (!r.hasTranscript) return explain('Run BiT Sense on "' + p.name + '" first', 'Story Board lays out the whole recording before anything is picked. It needs to know what is in it.');
     if (!r.board) { // Goals first. Say what the episode is, then the outline is made for it.
       const box = el('div', 'empty ls-start sb-first'); box.appendChild(el('h2', null, 'What is "' + p.name + '" going to be?'));
@@ -308,7 +310,7 @@
       const more = el('details', 'sb-about'); more.appendChild(el('summary', null, 'About this board'));
       if (D.summary) more.appendChild(el('div', null, D.summary));
       more.appendChild(el('div', null, 'Drafted by ' + (D.draftedBy === 'rules' ? 'simple rules: grouped by scene, in recording order' : cap(D.draftedBy)) + (D.editedBy ? ', then changed by ' + cap(D.editedBy) : '') + '.'));
-      more.appendChild(el('div', null, r.found ? 'Marker found ' + r.found + ' moments. ' + r.pool + ' are kept by a person.' : 'Marker has not found any moments yet. Open Marker once so there is something to pick from.'));
+      more.appendChild(el('div', null, r.found ? 'Marker found ' + r.found + ' moments. ' + r.pool + ' are kept by a person.' : 'No moments were found in this recording yet. BiT Sense has to finish first.'));
       more.appendChild(el('div', null, 'To have the board reworked, tell your Claude chat what you want: "open with the Vincent fight", "group the Stone Cold moments", "where could a meme go?".')); facts.appendChild(more);
       const noteCount = (D.notes || []).length + D.sections.reduce((n, s) => n + (s.notes || []).length + s.flags.length, 0);
       { const [txt, label, fn] = nextLine(); nextBox.innerHTML = ''; nextBox.appendChild(el('b', null, 'Next')); nextBox.appendChild(el('span', null, txt)); if (label && fn) { const nb = el('button', null, label); nb.addEventListener('click', fn); nextBox.appendChild(nb); } }

@@ -54,9 +54,9 @@
       "id": "storyboard",
       "name": "Story Board",
       "stage": "Shape the video",
-      "job": "Decides what the episode is: the sections, the length, the notes and ideas, and a first pick of moments that fits.",
+      "job": "The one place you shape the episode: what it is, what goes in, in what order, and Make the video.",
       "status": "ready",
-      "version": "0.14.0"
+      "version": "0.14.1"
     },
     {
       "id": "marker",
@@ -64,7 +64,8 @@
       "stage": "Shape the video",
       "job": "Finds every moment worth a look and says why. Story Board picks from them.",
       "status": "ready",
-      "version": "0.3.3"
+      "version": "0.3.3",
+      "behind": "storyboard"
     },
     {
       "id": "cutter",
@@ -72,7 +73,8 @@
       "stage": "Shape the video",
       "job": "Start, stop, keep what is between.",
       "status": "ready",
-      "version": "0.5.1"
+      "version": "0.5.1",
+      "behind": "storyboard"
     },
     {
       "id": "assembler",
@@ -80,7 +82,8 @@
       "stage": "Shape the video",
       "job": "Makes the finished video: the picked parts in Story Board's order, with the intro, the outro and any scene that has its file.",
       "status": "ready",
-      "version": "0.4.0"
+      "version": "0.4.0",
+      "behind": "storyboard"
     },
     {
       "id": "leveler",

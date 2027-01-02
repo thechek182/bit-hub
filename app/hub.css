@@ -157,3 +157,10 @@ tr.hiddenproj td { opacity: .55; }
 /* polish: a button that cannot be pressed looks like it */
 button:disabled { opacity: .45; cursor: default; box-shadow: none; filter: saturate(.4); }
 .tw-body .wt-btns { gap: 8px; }
+
+.behind { margin: 10px 0 4px; }
+.behind > summary { cursor: pointer; color: var(--dim, #7d8a80); font-size: 12.5px; padding: 6px 2px; list-style: none; }
+.behind > summary::before { content: '\25B8  '; }
+.behind[open] > summary::before { content: '\25BE  '; }
+.behind > summary:hover { color: inherit; }
+.behind .tiles { margin-top: 8px; opacity: .85; }

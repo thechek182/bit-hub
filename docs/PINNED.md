@@ -66,3 +66,8 @@ Alongside: Listener finds laughs from the sound, not the transcript.
 - One recording per project will not do. A Couple of Customers shoots have several takes, B-roll and images. BiT Stuff is usually one take, so it can wait until the Ultimate Drummer test is right.
 - Test footage for it: `BiTHUB\A Couple of Customers\Gin Tasting Footage`. Trevor wants to see how the different video styles line up.
 - What it needs: every layer and every plan instruction names which recording it is from; Sense runs per recording; Story Board picks across all of them; Assembler already takes files of any size and frame rate as inserts. Build before the Library.
+
+## Shows (pinned 2027-01-02)
+- BiT Stuff and A Couple of Customers need different vibes, and the tools should know which show a project belongs to. A "show" set once (pace, how punchy the cuts are, intro and outro, card styles, what a good episode is) that every project of that show starts from. Trevor: "that's probably in the show setup".
+- Static: four test sound files are in `Transcriber Test\renders\static test` (each mic alone, the game alone, the recording's own mix, all from 1:17:04). Waiting on Trevor to say which ones have it. Two fixes of mine missed; do not guess a third.
+- His "No spoilers here" card for skipped puzzle answers is logged as a running-gag idea on the Ultimate Drummer board.

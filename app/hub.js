@@ -115,7 +115,7 @@
         const paint = async () => { const cur = await window.hub.currentProject(); const r = await window.hub[sense.id].summary(cur); b.className = 'sensebtn s-' + r.state; st.textContent = cur ? (r.text ? r.text + ' for "' + cur + '"' : '') : 'Pick a project on the Projects screen'; };
         paint(); senseTimers.push(setInterval(paint, 8000)); window.addEventListener('focus', paint);
       }
-      const grid = el('div', 'tiles');
+      const grid = el('div', 'tiles'); const behind = el('div', 'tiles');
       tools.forEach(t => {
         const tile = el('div', 'tile');
         if (t.status === 'ready') { const ic = el('img', 'ticon'); ic.src = '../tools/' + t.id + '/icon.svg'; ic.alt = ''; tile.appendChild(ic); }
@@ -123,9 +123,13 @@
         tile.appendChild(el('div', 'j', t.job));
         tile.appendChild(el('span', 'tag' + (t.status === 'ready' ? ' ready' : ''), t.status === 'ready' ? 'Open  v' + t.version : 'Not built yet'));
         if (t.status === 'ready') { tile.classList.add('open'); tile.tabIndex = 0; tile.addEventListener('click', () => window.hub.openTool(t.id)); tile.addEventListener('keydown', (e) => { if (e.key === 'Enter') window.hub.openTool(t.id); }); }
-        grid.appendChild(tile);
+        (t.behind && t.status === 'ready' ? behind : grid).appendChild(tile);
       });
       box.appendChild(grid);
+      if (behind.children.length) {   // tools another tool runs for you: still there, still openable, out of the way
+        const owner = reg.tools.find(t => t.id === tools.find(x => x.behind).behind); const d = el('details', 'behind'); const names = [...behind.querySelectorAll('.t')].map(n => n.textContent);
+        d.appendChild(el('summary', null, (owner ? owner.name : 'Another tool') + ' runs ' + names.slice(0, -1).join(', ') + (names.length > 1 ? ' and ' : '') + names[names.length - 1] + ' for you. Open one by hand')); d.appendChild(behind); box.appendChild(d);
+      }
     });
   }
 
