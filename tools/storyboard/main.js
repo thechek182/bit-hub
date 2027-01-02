@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.13.0';
+const TOOL_VERSION = '0.14.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v', '.wav', '.mp3', '.m4a', '.flac'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -51,14 +51,44 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
   // Is this moment in the video? A person's word wins both ways (removed, must). Then the fit (added, fitOut). Then: kept in Marker means in.
   const chosen = (m, sec) => !has(sec, 'removed', m.id) && (has(sec, 'must', m.id) || has(sec, 'added', m.id) || (m.decision === 'keep' && !has(sec, 'fitOut', m.id)));
 
+  // Cut on the picture. The Watcher measures how much the screen changes, five times a second. In a game, what you react to
+  // happens on screen before anyone speaks, so a clip should start where the movement starts, and end on the game's own cut.
+  // The words only decide that a cut never lands inside one.
+  function picture(folder) {
+    const mo = readJson(L(folder, 'motion.json')); if (!mo || !mo.done || !Array.isArray(mo.m) || mo.m.length < 50) return null;
+    const m = mo.m, step = mo.step || 0.2; const t = readJson(L(folder, 'transcript.json')); const words = [];
+    ((t && t.segments) || []).forEach((s) => { if ((s.kind || 'speech') === 'speech') (s.words || []).forEach((w) => { if (w.end > w.start) words.push([w.start, w.end]); }); }); words.sort((a, b) => a[0] - b[0]);
+    const at = (x) => Math.max(0, Math.min(m.length - 1, Math.round(x / step)));
+    return (s, e) => {
+      const win = m.slice(at(s - 14), at(e + 5) + 1).slice().sort((a, b) => a - b); if (win.length < 10) return null;
+      const base = win[win.length >> 1], hi = Math.max(base * 2.5, base + 3), cutThr = Math.max(28, base * 8);
+      const first = words.find((w) => w[1] > s + 0.05 && w[0] < e); const fw = first ? Math.max(s, first[0]) : s;
+      let lastW = s; words.forEach((w) => { if (w[0] < e - 0.05 && w[1] > s) lastW = Math.max(lastW, Math.min(w[1], e)); });
+      const a0 = at(s - 13), a1 = at(fw) - 1; let last = -1, lastCut = -1;
+      for (let k = a1; k >= a0; k--) { if (lastCut < 0 && m[k] >= cutThr) lastCut = k; if (last < 0 && m[k] >= hi && m[k] < cutThr) last = k; }
+      let start = null, end = null; const why = [];
+      if (last >= 0 && fw - last * step <= 3.5) {
+        let j = last; while (j - 1 >= a0 && m[j - 1] >= base * 1.4 && m[j - 1] < cutThr) j--;
+        let cand = Math.max(j * step - 1.0, s - 8); if (lastCut >= 0 && lastCut * step + 0.15 > cand) cand = lastCut * step + 0.15;
+        if (cand < s - 0.7) { start = cand; why.push('Starts where the movement starts, ' + (s - cand).toFixed(1) + ' seconds before the words.'); }
+      } else if (lastCut >= 0 && lastCut * step > s - 4 && lastCut * step + 0.15 < s - 0.5) { start = lastCut * step + 0.15; why.push('Starts on the game\'s own cut.'); }
+      for (let k = at(Math.max(lastW, e - 0.3)) + 1; k <= at(e + 4.5); k++) if (m[k] >= cutThr) { const c = k * step - 0.1; if (c > e + 0.5) { end = c; why.push('Ends on the game\'s next cut.'); } break; }
+      return start == null && end == null ? null : { start, end, why: why.join(' ') };
+    };
+  }
+
   function fill(folder, d) {
-    const all = live(folder); const sc = ((readJson(L(folder, 'scenes.json')) || {}).scenes) || []; const used = new Set();
+    const all = live(folder); const sc = ((readJson(L(folder, 'scenes.json')) || {}).scenes) || []; const used = new Set(); const pic = picture(folder);
     const sections = (d.sections || []).map((sec) => {
       const made = sec.from == null; const mine = all.filter((m) => inSec(m, sec) && !used.has(m.id));      // a moment plays once: the first section that uses it has it
       const clips = mine.filter((m) => chosen(m, sec)).map((m) => { const tr = (sec.trim || {})[m.id]; const ok = tr && tr.end > tr.start && tr.start >= m.start - 3 && tr.end <= m.end + 3; return ({ mark: m.id, start: ok ? tr.start : m.start, end: ok ? tr.end : m.end, quick: ok ? (tr.text || '') : null, full: [m.start, m.end], why: m.why, note: m.note || null, text: m.text, reason: (sec.why || {})[m.id] || null, by: has(sec, 'must', m.id) || m.decision === 'keep' ? 'person' : 'board' }); })
         .concat((sec.extra || []).map((c) => Object.assign({ mark: null, why: ['Added for the story'], by: 'person' }, c)))
         .map((c) => { // a clip can be made longer or shorter at either end, right on the board
-          const key = c.mark || 'x:' + Math.round(c.start * 10); const pd = (sec.pad || {})[key] || [0, 0]; const s2 = Math.max(0, c.start - (+pd[0] || 0)), e2 = c.end + (+pd[1] || 0);
+          const key = c.mark || 'x:' + Math.round(c.start * 10); const pd = (sec.pad || {})[key] || [0, 0];
+          // the picture decides the edges, unless a person (or Claude, by eye) has already moved them, or it is a deliberate quick hit
+          const pe = pic && !(sec.pad || {})[key] && c.quick == null && !(sec.noPicture || []).includes(key) ? pic(c.start, c.end) : null;
+          if (pe) c = Object.assign({}, c, { start: pe.start != null ? pe.start : c.start, end: pe.end != null ? pe.end : c.end, picture: pe.why });
+          const s2 = Math.max(0, c.start - (+pd[0] || 0)), e2 = c.end + (+pd[1] || 0);
           return Object.assign({}, c, { key, pad: pd, start: e2 - s2 >= 0.5 ? s2 : c.start, end: e2 - s2 >= 0.5 ? e2 : c.end }); }).sort((a, b) => a.start - b.start);
       const out = mine.filter((m) => !chosen(m, sec)).map((m) => ({ mark: m.id, start: m.start, end: m.end, text: m.text, why: has(sec, 'removed', m.id) ? 'Taken out by hand' : m.decision === 'keep' ? 'Kept in Marker, left out to fit the length' : 'Found by Marker, not picked' }));
       clips.forEach((c) => { if (c.mark) used.add(c.mark); });
@@ -185,7 +215,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     return { ok: true, board: d ? Object.assign({}, d, { sections: f.sections, notes: d.notes || [], made: d.made || [], direction: seeDirection(d.direction), ideas: (d.ideas || []).filter((i, n, all) => { // a running gag the tool counted is noise once someone has written a real idea about the same thing
         if (!String(i.id).startsWith('auto-thread-') || i.status !== 'open') return true; const name = (/^"([^"]+)"/.exec(i.text) || [])[1]; return !(name && all.some((o) => !String(o.id).startsWith('auto-') && String(o.text).toLowerCase().includes(name.toLowerCase()))); })
         .map((i) => Object.assign({}, i, { plays: plays(i.text) })) }) : null, pool: f.pool, unused: f.unused, found: f.found, hasScenes: fs.existsSync(L(folder, 'scenes.json')), hasTranscript: !!t,
-      review: d ? review(folder, d, f) : null,
+      review: d ? review(folder, d, f) : null, hasMotion: fs.existsSync(L(folder, 'motion.json')) && !!(readJson(L(folder, 'motion.json')) || {}).done,
       mediaUrl: file ? pathToFileURL(path.join(dirOf(folder), 'source', file)).href : null, isVideo: file ? !['.wav', '.mp3', '.m4a', '.flac'].includes(path.extname(file).toLowerCase()) : false };
   });
   // A person changed the board. Only the outline, the notes and the ideas are stored; the clips are worked out fresh each time.
@@ -194,7 +224,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const s = readSettings(); if (!s.user) return { ok: false, error: 'Choose who is editing in BiT Hub first.' };
     const d = readJson(board(folder)); if (!d) return { ok: false, error: 'There is no story board yet.' };
     d.sections = (sections || []).map((x) => { const from = num(x.from), to = num(x.to); const rec = from != null && to != null && to > from;
-      return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, asset: x.asset ? String(x.asset) : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, trim: x.trim && typeof x.trim === 'object' ? x.trim : undefined, pad: x.pad && typeof x.pad === 'object' ? x.pad : undefined,
+      return { id: String(x.id), standard: x.standard === 'intro' || x.standard === 'outro' ? x.standard : undefined, asset: x.asset ? String(x.asset) : undefined, why: x.why && typeof x.why === 'object' ? x.why : undefined, trim: x.trim && typeof x.trim === 'object' ? x.trim : undefined, pad: x.pad && typeof x.pad === 'object' ? x.pad : undefined, noPicture: Array.isArray(x.noPicture) && x.noPicture.length ? x.noPicture.map(String) : undefined,
         transition: x.transition && String(x.transition.text || '').trim() ? { kind: String(x.transition.kind || 'Hard cut').slice(0, 30), text: String(x.transition.text).trim().slice(0, 400), by: x.transition.by || s.user } : undefined,
         transitionOptions: Array.isArray(x.transitionOptions) ? x.transitionOptions.filter((o) => o && String(o.text || '').trim()).map((o) => ({ kind: String(o.kind || 'Hard cut').slice(0, 30), text: String(o.text).trim().slice(0, 400), by: o.by || s.user })).slice(0, 8) : undefined, title: String(x.title || '').slice(0, 80), purpose: String(x.purpose || '').slice(0, 600), from: rec ? from : null, to: rec ? to : null, target: num(x.target), notes: x.notes || [], bridge: x.bridge || null, removed: ids(x.removed), must: ids(x.must), added: ids(x.added), fitOut: ids(x.fitOut), extra: x.extra || [] }; });
     if (goal !== undefined) d.goal = num(goal);
@@ -240,7 +270,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     // You talk over each other, so one line often runs into the next. Follow the chain to where somebody actually starts, or stops.
     const backTo = (s0) => { let s = s0; for (let k = 0; k < 6; k++) { const x = lines.find((y) => y.start < s - 0.35 && y.end > s + 0.35 - (k ? 0.5 : 0)); if (!x || s0 - x.start > 10) break; s = x.start; } return s; };
     const onTo = (e0) => { let e = e0; for (let k = 0; k < 6; k++) { const x = lines.find((y) => y.start < e - 0.35 + (k ? 0.5 : 0) && y.end > e + 0.35); if (!x || x.end - e0 > 10) break; e = x.end; } return e; };
-    const ok = new Set(d.reviewOk || []); const joins = []; let flagged = 0;
+    const ok = new Set(d.reviewOk || []); const joins = []; let flagged = 0; const hasMotion = !!picture(folder);
     const extra = ((readJson(L(folder, 'review.json')) || {}).findings || []).filter((x) => x && x.key && x.text);
     seq.forEach((b, n) => {
       const a = n ? seq[n - 1] : null; const flags = []; const add = (code, text, fix) => { const id = b.sec + '|' + b.key + '|' + code; if (!ok.has(id)) flags.push({ id, code, text, fix: fix || null }); };
@@ -249,7 +279,7 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
       const cut = lines.find((x) => x.start < b.end - 0.35 && x.end > b.end + 0.35);
       if (cut) add('midend', 'Stops partway through a line: "' + say(cut).slice(0, 90) + '"', { label: 'Let the line finish', sec: b.sec, key: b.key, side: 1, by: +(onTo(b.end) - b.end + 0.1).toFixed(1) });
       // A shout that comes out of silence is a reaction to something on screen. If the clip starts right on it, the cause is not shown.
-      if (/A loud moment/.test(b.why) && !/laughs|Sets up/.test(b.why) && !(b.pad[0] > 0)) { const firstLine = lines.find((x) => x.end > b.start + 0.2); const before = lines.filter((x) => x.end <= b.start + 0.2).pop(); if (firstLine && firstLine.start - b.start < 1.2 && (!before || b.start - before.end > 3)) add('nocause', 'Starts on the reaction. What caused it is probably in the seconds before, and is not shown.', { label: 'Start 6 seconds earlier', sec: b.sec, key: b.key, side: 0, by: 6 }); }
+      if (!hasMotion && /A loud moment/.test(b.why) && !/laughs|Sets up/.test(b.why) && !(b.pad[0] > 0)) { const firstLine = lines.find((x) => x.end > b.start + 0.2); const before = lines.filter((x) => x.end <= b.start + 0.2).pop(); if (firstLine && firstLine.start - b.start < 1.2 && (!before || b.start - before.end > 3)) add('nocause', 'Starts on the reaction. What caused it is probably in the seconds before, and is not shown.', { label: 'Start 6 seconds earlier', sec: b.sec, key: b.key, side: 0, by: 6 }); }
       if (a && b.first && b.start - a.end > 300 && !/^The way in/.test(b.why)) add('jump', 'The video jumps ' + Math.round((b.start - a.end) / 60) + ' minutes of the recording here, and this section starts on a joke with no line to say where we are. Find a way-in line, or write a transition.', null);
       if (b.end - b.start < 1.0) add('short', 'Under a second long. It may flash by.', { label: 'Give it a second more', sec: b.sec, key: b.key, side: 1, by: 1 });
       extra.filter((x) => x.key === b.sec + '|' + b.key).forEach((x, k) => { const id = b.sec + '|' + b.key + '|c' + k + ':' + String(x.text).slice(0, 24); if (!ok.has(id)) flags.push({ id, code: 'claude', text: x.text, by: x.by || 'claude', fix: x.fix && x.fix.by ? { label: x.fix.label || 'Do it', sec: b.sec, key: b.key, side: x.fix.side ? 1 : 0, by: +x.fix.by } : null }); });

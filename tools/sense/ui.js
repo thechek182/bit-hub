@@ -37,6 +37,8 @@
     const fresh = w && li && w.at >= li.at - 1000 && w.sawListener;
     add('watch2', 'watcher', 'Watcher looks again', 'A still of every quiet stretch, laugh and loud moment, now that Listener has found them.',
       !li ? 'waiting' : (fresh ? 'done' : 'ready'), fresh ? w.quiet + ' quiet stretches with stills' : (li ? 'About a minute.' : 'Needs Listener.'), { run: () => hub.watcher.run(S.folder) });
+    add('motion', 'watcher', 'Watcher measures the picture', 'How much the screen changes, five times a second, for the whole recording. Clips are cut on this: they start where the action starts, not where the talking starts.',
+      !d.recording ? 'blocked' : (d.motion ? 'done' : 'ready'), d.motion ? 'Measured from start to finish' : 'About five minutes for an 80 minute recording.', { run: () => hub.watcher.motion(S.folder) });
     add('scenes', 'claude', 'Scene log', 'What is on screen from start to finish. Cutter shows it beside the transcript.',
       d.scenes ? 'done' : (fresh ? 'claude' : 'waiting'), d.scenes ? d.scenes.count + (d.scenes.count === 1 ? ' scene' : ' scenes') + (d.scenes.by ? ', written by ' + cap(d.scenes.by) : '') : (fresh ? 'Claude writes this from the stills. Set Claude up from Utilities, AI Handbook in BiT Hub, then tell it this project is ready to read.' : 'Needs the second look.'));
     return steps;
@@ -114,6 +116,7 @@
   }
   hub.listener.onProgress((m) => { if (S.onProgress) S.onProgress(m); });
   hub.watcher.onProgress((m) => { if (S.onProgress) S.onProgress(m); });
+  hub.watcher.onMotion((m) => { if (S.onProgress) S.onProgress(m); });
 
   $('snProject').addEventListener('change', (e) => { S.folder = e.target.value || null; api.remember(S.folder); draw(); });
   window.addEventListener('focus', () => { if (!S.busy) draw(); });

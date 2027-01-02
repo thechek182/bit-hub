@@ -47,7 +47,7 @@
     const work = el('div', 'mm-work'); const left = el('div', 'mm-left');
     if (r.mediaUrl) { const v = el(r.isVideo ? 'video' : 'audio'); v.src = r.mediaUrl; v.controls = true; v.preload = 'metadata'; left.appendChild(v); S.player = v; } else S.player = null;
     const stats = el('div', 'mm-stats'); left.appendChild(stats);
-    const save = async (then) => { const x = await api.save({ folder: S.folder, sections: D.sections, goal: D.goal, notes: D.notes, ideas: D.ideas, direction: D.direction, made: D.made, reviewOk: D.reviewOk }); if (!x.ok) { note(x.error); return; } if (then) await then(); const fresh = await api.load(S.folder); Object.assign(D, fresh.board); r.found = fresh.found; r.review = fresh.review; draw(); };
+    const save = async (then) => { const x = await api.save({ folder: S.folder, sections: D.sections, goal: D.goal, notes: D.notes, ideas: D.ideas, direction: D.direction, made: D.made, reviewOk: D.reviewOk }); if (!x.ok) { note(x.error); return; } if (then) await then(); const fresh = await api.load(S.folder); Object.assign(D, fresh.board); r.found = fresh.found; r.review = fresh.review; r.hasMotion = fresh.hasMotion; draw(); };
 
     // The length to aim for, and the button that does the picking.
     const goalRow = el('div', 'sb-goal'); goalRow.appendChild(el('span', null, 'Aim for'));
@@ -158,7 +158,8 @@
         bodyEl.appendChild(fr); }
       sec.clips.forEach((c) => {
         const cr = el('div', 'sb-clip'); const L = c.end - c.start; const t = el('button', 't', clock(c.start) + (L < 10 ? '  ' + L.toFixed(0) + ' s' : ' to ' + clock(c.end))); t.addEventListener('click', () => play(c.start, c.end)); cr.appendChild(t);
-        const tx = el('span', 'txt'); if (c.quick != null) { const q = el('b', 'by quick', 'Quick hit'); q.title = 'Cut down to the punchline. Click to go back to the whole clip.'; q.addEventListener('click', () => { delete sec.trim[c.mark]; save(); }); tx.appendChild(q); } if (c.note) tx.appendChild(el('b', 'by warn', c.note)); if (c.by === 'board' && !c.reason) tx.appendChild(el('b', 'by', 'Board pick')); tx.appendChild(document.createTextNode(c.quick || c.text || '')); tx.title = c.text || ''; if (c.reason) { const why = el('em', 'why', c.reason); tx.appendChild(why); } cr.appendChild(tx);
+        const tx = el('span', 'txt'); if (c.picture) { const pb = el('b', 'by pic', 'Cut on the picture'); pb.title = c.picture + ' Click to go back to cutting this one on the words.'; pb.addEventListener('click', () => { sec.noPicture = (sec.noPicture || []).concat([c.key]); save(); }); tx.appendChild(pb); }
+        if (c.quick != null) { const q = el('b', 'by quick', 'Quick hit'); q.title = 'Cut down to the punchline. Click to go back to the whole clip.'; q.addEventListener('click', () => { delete sec.trim[c.mark]; save(); }); tx.appendChild(q); } if (c.note) tx.appendChild(el('b', 'by warn', c.note)); if (c.by === 'board' && !c.reason) tx.appendChild(el('b', 'by', 'Board pick')); tx.appendChild(document.createTextNode(c.quick || c.text || '')); tx.title = c.text || ''; if (c.reason) { const why = el('em', 'why', c.reason); tx.appendChild(why); } cr.appendChild(tx);
         const adj = el('span', 'sb-adj'); const nudge = (side, by) => { sec.pad = sec.pad || {}; const p = (sec.pad[c.key] || [0, 0]).slice(); p[side] = Math.round(((+p[side] || 0) + by) * 10) / 10; sec.pad[c.key] = p; save(); };
         const nb = (label, title, side, by) => { const b = el('button', 'ghost', label); b.title = title; b.addEventListener('click', () => nudge(side, by)); return b; };
         adj.appendChild(el('span', null, 'start')); adj.appendChild(nb('\u25C2', 'Start 2 seconds earlier: show more of what led to it', 0, 2)); adj.appendChild(nb('\u25B8', 'Start 2 seconds later', 0, -2));
@@ -285,6 +286,7 @@
       const dir = D.direction || {}; const has = dir.kind || (dir.entries || []).some((x) => x.by !== 'claude'); const clips = D.sections.reduce((n, s) => n + s.clips.length, 0); const rv = r.review || {};
       const dch = Date.parse(dir.changedAt || '') || 0, shaped = Date.parse(D.shapedAt || '') || 0; const go = (tab) => () => { S.tab = tab; draw(); };
       if (!has) return ['Say what this episode is.', 'Open Episode goals', go('goals')];
+      if (clips && !r.hasMotion) return [S.measuring ? 'Measuring the picture... ' + (S.measured || '') : 'The clips are cut on your words, not on what is on screen. Have the Watcher measure the picture, once, so each clip starts where the action starts. About five minutes.', S.measuring ? null : 'Measure the picture', S.measuring ? null : measure];
       if (!clips) return [D.goal ? 'Nothing is picked yet.' : 'Set the length you want, next to "Aim for".', D.goal ? 'Fit to the goal' : null, D.goal ? () => fitB.click() : null];
       if (dch > shaped) return ['The direction changed since the board was shaped. Have Claude rework it.', 'See how', go('outline')];
       if (rv.flagged) return [rv.flagged + (rv.flagged === 1 ? ' clip needs' : ' clips need') + ' a look before you make the video.', 'Open Review', go('review')];
@@ -292,6 +294,10 @@
       if (!m || edited > m.at) return ['The board is ready.', 'Make the video', () => make.click()];
       return ['The video is made. Watch it, then fix what is wrong here: the arrows on a clip make it longer or shorter, and Review plays any join.', null, null];
     }
+
+    async function measure() { if (S.measuring) return; S.measuring = true; S.measured = ''; if (!S.motionHook) { S.motionHook = true; window.hub.watcher.onMotion((mm) => { if (mm.event === 'progress' && S.measuring) { S.measured = Math.round(mm.done * 100) + '%'; const sp = document.querySelector('.sb-next span'); if (sp) sp.textContent = 'Measuring the picture... ' + S.measured; } }); }
+      draw(); const x = await window.hub.watcher.motion(S.folder); S.measuring = false; if (!x.ok) { note(x.error); draw(); return; }
+      const fresh = await api.load(S.folder); Object.assign(D, fresh.board); r.review = fresh.review; r.hasMotion = fresh.hasMotion; draw(); note('Done. Clips marked "Cut on the picture" now start where the movement starts, or end on the game\'s own cut.'); }
 
     function draw() {
       if (document.activeElement !== goal) goal.value = D.goal ? clock(D.goal) : '';
@@ -325,6 +331,6 @@
     draw(); work.appendChild(right); b.appendChild(work);
   }
   $('sbProject').addEventListener('change', (e) => { S.folder = e.target.value || null; api.remember(S.folder); open(); });
-  window.addEventListener('focus', () => { if (S.making) return; if (S.folder && document.querySelector('.sb-list') && !document.activeElement.matches('input, textarea, select')) open(); });
+  window.addEventListener('focus', () => { if (S.making || S.measuring) return; if (S.folder && document.querySelector('.sb-list') && !document.activeElement.matches('input, textarea, select')) open(); });
   refresh();
 })();

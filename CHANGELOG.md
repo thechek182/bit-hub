@@ -1,5 +1,10 @@
 # BiT Hub changelog
 
+## 0.34.0 - 2027-01-01
+- Clips are now cut on the picture, not on the words. Watcher 0.3.0 measures how much the screen changes, five times a second, for the whole recording (about five minutes for 80 minutes of footage; it carries on where it stopped if interrupted). It is a step in BiT Sense, and Story Board offers it if it has not been done.
+- Story Board 0.14.0 uses it on every clip: the clip starts where the movement on screen starts (up to 8 seconds before the first word) and ends on the game's own cut if one comes just after. The words only stop a cut landing inside a sentence. Clips changed this way carry a blue "Cut on the picture" tag; click it to put that one clip back on the words. Edges you set yourself, and quick hits, are left alone.
+- AI Handbook version 18: Claude never picks or cuts from the transcript alone.
+
 ## 0.33.0 - 2027-01-01
 - Story Board 0.13.0 has a Review tab. Every join in the episode is checked before you make the video: does a clip start or stop partway through a line, does it start on a reaction that comes out of silence with nothing shown before it, does the video jump a long way with nothing to say where we are. Each finding has a one-click fix ("Start at the beginning of the line", "Let the line finish", "Start 6 seconds earlier") or "Fine as it is".
 - "Play the join" plays the end of the clip before and the start of this one, straight from the recording. You hear any cut without making the video.

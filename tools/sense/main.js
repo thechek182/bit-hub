@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 
-const TOOL_VERSION = '0.3.1';
+const TOOL_VERSION = '0.4.0';
 const MEDIA = ['.mp4', '.mkv', '.mov', '.webm', '.m4v'];
 
 exports.register = function ({ ipcMain, readSettings, writeSettings, readJson }) {
@@ -63,7 +63,8 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     let recs = []; try { recs = fs.readdirSync(path.join(dirOf(folder), 'source')).filter((f) => MEDIA.includes(path.extname(f).toLowerCase())); } catch (err) { recs = []; }
     const t = at('transcript.json'), li = at('listener.json'), w = at('watcher.json');
     const wj = w ? readJson(path.join(L, 'watcher.json')) : null; const sawListener = !!(wj && (wj.quiet || []).length);
-    const run = (recs.length && !w) || (t && (!li || li < t - 1000)) || (li && (!w || w < li - 1000 || !sawListener));
+    const moDone = !!(readJson(path.join(L, 'motion.json')) || {}).done;
+    const run = (recs.length && w && !moDone) || (recs.length && !w) || (t && (!li || li < t - 1000)) || (li && (!w || w < li - 1000 || !sawListener));
     if (run) return { state: 'run', text: 'Ready to be run' };
     const looks = (((readJson(path.join(L, 'look-requests.json')) || {}).requests) || []).filter((r) => !r.done).length;
     if (looks) return { state: 'run', text: 'Closer looks waiting' };
@@ -77,7 +78,9 @@ exports.register = function ({ ipcMain, readSettings, writeSettings, readJson })
     const t = readJson(path.join(L, 'transcript.json')), li = readJson(path.join(L, 'listener.json')), w = readJson(path.join(L, 'watcher.json'));
     const words = readJson(path.join(L, 'screen-words.json')), scenes = readJson(path.join(L, 'scenes.json'));
     const speech = t && Array.isArray(t.segments) ? t.segments.filter((s) => s.kind === 'speech') : [];
+    const mo = readJson(path.join(L, 'motion.json'));
     return {
+      motion: !!(mo && mo.done),
       ok: true, recording: recs[0] || null,
       transcript: t ? { at: when(path.join(L, 'transcript.json')), lines: speech.length, words: speech.reduce((n, s) => n + s.words.length, 0), checked: speech.filter((s) => s.checked).length } : null,
       listener: li ? { at: when(path.join(L, 'listener.json')), counts: (li.summary || {}).counts || {} } : null,

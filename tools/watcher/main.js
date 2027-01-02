@@ -4,7 +4,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const { pathToFileURL } = require('url');
 
-const TOOL_VERSION = '0.2.1';
+const TOOL_VERSION = '0.3.0';
 
 exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings, readJson }) {
   // Watcher borrows the private Python that Mumble sets up.
@@ -110,6 +110,23 @@ exports.register = function ({ app, ipcMain, shell, readSettings, writeSettings,
         try { fs.writeFileSync(file, JSON.stringify(d, null, 1)); } catch (err) { /* leave as is */ }
         resolve({ ok: true, stills: times.length });
       });
+    });
+  });
+  // The motion pass: how much the picture changes, five times a second, for the whole recording. Story Board cuts on it.
+  ipcMain.handle('watcher:motion', async (e, folder) => {
+    if (running) return { ok: false, error: 'Watcher is already working on a recording.' };
+    if (!engineReady()) return { ok: false, error: 'Open Mumble once first. It sets up what Watcher needs.' };
+    const rec = recordingOf(folder); if (!rec) return { ok: false, error: 'This project has no video recording.' };
+    const script = path.join(__dirname, 'engine', 'motion_engine.py').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
+    const args = [script, 'run', '--input', path.join(projectDir(folder), 'source', rec), '--out', path.join(projectDir(folder), 'layers', 'motion.json')];
+    return await new Promise((resolve) => {
+      let buf = '', errText = '', done = null, error = null; let child;
+      try { child = spawn(venvPython(), args, { windowsHide: true, env: Object.assign({}, process.env, { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' }) }); } catch (err) { return resolve({ ok: false, error: 'Watcher could not start: ' + err.message }); }
+      running = child;
+      child.stdout.on('data', (x) => { buf += String(x); let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!line) continue; let m; try { m = JSON.parse(line); } catch (err) { continue; } if (m.event === 'done') done = m; else if (m.event === 'error') error = m.text; else if (!e.sender.isDestroyed()) e.sender.send('watcher:motionProgress', m); } });
+      child.stderr.on('data', (x) => { errText = (errText + String(x)).slice(-400); });
+      child.on('error', (err) => { running = null; resolve({ ok: false, error: 'Watcher could not start: ' + err.message }); });
+      child.on('close', (code) => { running = null; resolve(done && code === 0 ? { ok: true, seconds: done.upto, took: done.took } : { ok: false, error: error || ('Measuring the picture did not finish. ' + errText.trim().split('\n').pop()) }); });
     });
   });
   ipcMain.handle('watcher:cancel', () => { if (running) { const c = running; running = null; try { c.kill(); } catch (err) { /* already gone */ } } return { ok: true }; });

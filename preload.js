@@ -87,6 +87,8 @@ contextBridge.exposeInMainWorld('hub', {
     cancel: () => ipcRenderer.invoke('watcher:cancel'),
     showStills: (folder) => ipcRenderer.invoke('watcher:showStills', folder),
     look: (folder) => ipcRenderer.invoke('watcher:look', folder),
+    motion: (folder) => ipcRenderer.invoke('watcher:motion', folder),
+    onMotion: (fn) => ipcRenderer.on('watcher:motionProgress', (e, m) => fn(m)),
     onProgress: (fn) => ipcRenderer.on('watcher:progress', (e, m) => fn(m))
   },
   listener: {

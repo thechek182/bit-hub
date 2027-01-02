@@ -14,7 +14,7 @@
       "stage": "Understand the footage",
       "job": "Runs Mumble, Listener and Watcher in the right order, so each helps the others.",
       "status": "ready",
-      "version": "0.3.1",
+      "version": "0.4.0",
       "conductor": true
     },
     {
@@ -31,7 +31,7 @@
       "stage": "Understand the footage",
       "job": "Looks at the picture: moving or frozen, and a still of every moment that matters.",
       "status": "ready",
-      "version": "0.2.1"
+      "version": "0.3.0"
     },
     {
       "id": "listener",
@@ -56,7 +56,7 @@
       "stage": "Shape the video",
       "job": "Decides what the episode is: the sections, the length, the notes and ideas, and a first pick of moments that fits.",
       "status": "ready",
-      "version": "0.13.0"
+      "version": "0.14.0"
     },
     {
       "id": "marker",
